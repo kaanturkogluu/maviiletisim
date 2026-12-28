@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mavi İletişim — Telefoncu Yönetim Paneli</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              500: '#2563eb',
+              600: '#1d4ed8',
+              700: '#1e40af',
+              800: '#1e3a8a',
+              900: '#0f294a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f4f7fb; color: #0f172a; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    tr.clickable-row { cursor: pointer; transition: background-color 0.12s ease; }
+    tr.clickable-row:hover { background-color: #eff6ff; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+    /* Select2 Corporate Theme Styling */
+    .select2-container { width: 100% !important; }
+    .select2-container--default .select2-selection--single {
+      height: 38px !important;
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 0.75rem !important;
+      background-color: #ffffff !important;
+      display: flex !important;
+      align-items: center !important;
+      padding: 0 28px 0 10px !important;
+      font-size: 0.875rem !important;
+    }
+    .select2-container--default.select2-container--focus .select2-selection--single,
+    .select2-container--default.select2-container--open .select2-selection--single {
+      border-color: #2563eb !important;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2) !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+      color: #0f172a !important;
+      line-height: normal !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+      height: 36px !important;
+      right: 6px !important;
+    }
+    .select2-dropdown {
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 0.75rem !important;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15) !important;
+      overflow: hidden !important;
+      z-index: 9999 !important;
+    }
+    .select2-search--dropdown { padding: 8px !important; background: #f8fafc; }
+    .select2-container--default .select2-search--dropdown .select2-search__field {
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 0.5rem !important;
+      padding: 6px 10px !important;
+      font-size: 0.8125rem !important;
+      outline: none !important;
+    }
+    .select2-container--default .select2-search--dropdown .select2-search__field:focus {
+      border-color: #2563eb !important;
+    }
+    .select2-results__option { font-size: 0.8125rem !important; padding: 8px 12px !important; }
+    .select2-container--default .select2-results__option--highlighted.select2-results__option--selectable {
+      background-color: #1d4ed8 !important;
+      color: #ffffff !important;
+    }
+    .select2-container--default.select2-container--disabled .select2-selection--single {
+      background-color: #f1f5f9 !important;
+      cursor: not-allowed !important;
+    }
+  </style>
+  <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="antialiased">
+  <div id="root"></div>
+
+  <script>window.App = {};</script>
+  <script type="text/babel" src="js/utils.js"></script>
+  <script type="text/babel" src="js/mockData.js"></script>
+  <script type="text/babel" src="js/components/Layout.jsx"></script>
+  <script type="text/babel" src="js/pages/Dashboard.jsx"></script>
+  <script type="text/babel" src="js/pages/Devices.jsx"></script>
+  <script type="text/babel" src="js/pages/Accessories.jsx"></script>
+  <script type="text/babel" src="js/pages/Sales.jsx"></script>
+  <script type="text/babel" src="js/pages/Returns.jsx"></script>
+  <script type="text/babel" src="js/pages/Customers.jsx"></script>
+  <script type="text/babel" src="js/pages/Cari.jsx"></script>
+  <script type="text/babel" src="js/pages/DataCenter.jsx"></script>
+  <script type="text/babel" src="js/pages/ReportsSettingsLogs.jsx"></script>
+  <script type="text/babel" src="js/App.jsx"></script>
+</body>
+</html>

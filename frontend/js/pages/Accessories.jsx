@@ -1,0 +1,713 @@
+(function () {
+  const { useState, useMemo } = React;
+  const { formatTRY } = window.App.Utils;
+  const { Icon, Spinner, Modal, Select2 } = window.App.Components;
+
+  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, onUpdateStock, onAddAccessory, onSellAccessory }) {
+    const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
+    const bankAccounts = useMemo(() => accounts.filter((a) => a.type !== 'merkez_kasa'), [accounts]);
+    const [search, setSearch] = useState('');
+    const [sellModalOpen, setSellModalOpen] = useState(false);
+    const [sellForm, setSellForm] = useState({
+      accessoryId: '',
+      customerId: '',
+      qty: 1,
+      unitSaleTL: 0,
+      paymentMethod: 'nakit',
+      accountId: '',
+      note: '',
+    });
+
+    const openSellModal = (accItem = null) => {
+      const target = accItem || accessories.find((a) => a.stock > 0) || accessories[0];
+      setSellForm({
+        accessoryId: target?.id || '',
+        customerId: customers[0]?.id || '',
+        qty: 1,
+        unitSaleTL: target?.salePrice || 0,
+        paymentMethod: 'nakit',
+        accountId: bankAccounts[0]?.id || '',
+        note: '',
+      });
+      setSellModalOpen(true);
+    };
+
+    const handleSellSubmit = (e) => {
+      e.preventDefault();
+      if (!sellForm.accessoryId || !sellForm.customerId || !(Number(sellForm.qty) > 0)) return;
+      if (sellForm.paymentMethod === 'kart' && !sellForm.accountId) return;
+      if (onSellAccessory) {
+        onSellAccessory({
+          accessoryId: sellForm.accessoryId,
+          customerId: sellForm.customerId,
+          qty: Number(sellForm.qty) || 1,
+          unitSaleTL: Number(sellForm.unitSaleTL) || 0,
+          paymentMethod: sellForm.paymentMethod,
+          accountId: sellForm.paymentMethod === 'kart' ? sellForm.accountId : '',
+          note: sellForm.note.trim(),
+        });
+      }
+      setSellModalOpen(false);
+    };
+    const [searchLoading, setSearchLoading] = useState(false);
+    const [onlyLow, setOnlyLow] = useState(false);
+
+    React.useEffect(() => {
+      if (!search.trim()) { setSearchLoading(false); return; }
+      setSearchLoading(true);
+      const t = setTimeout(() => setSearchLoading(false), 260);
+      return () => clearTimeout(t);
+    }, [search]);
+    const [platformFilter, setPlatformFilter] = useState('all'); // all | iPhone | Android | Evrensel
+    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [openGroups, setOpenGroups] = useState({
+      'iPhone|Apple|iPhone 17 Pro Max': true,
+      'Android|Samsung|Galaxy S25 Ultra': true,
+    });
+
+    const [addOpen, setAddOpen] = useState(false);
+    const [form, setForm] = useState({
+      devicePlatform: 'iPhone',
+      deviceBrand: 'Apple',
+      deviceModel: 'iPhone 17 Pro Max',
+      barcode: '',
+      name: '',
+      category: 'Kılıf',
+      stock: 10,
+      minStock: 5,
+      purchasePrice: 0,
+      salePrice: 0,
+    });
+
+    const filtered = useMemo(() => {
+      return accessories.filter((a) => {
+        if (onlyLow && a.stock > a.minStock) return false;
+        if (platformFilter !== 'all' && a.devicePlatform !== platformFilter) return false;
+        if (categoryFilter !== 'all' && a.category !== categoryFilter) return false;
+        if (search.trim()) {
+          const q = search.toLowerCase();
+          const hay = `${a.name} ${a.barcode} ${a.category} ${a.deviceBrand} ${a.deviceModel}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }, [accessories, search, onlyLow, platformFilter, categoryFilter]);
+
+    // Group accessories by Device (Platform + Brand + Model) for Accordion
+    const grouped = useMemo(() => {
+      const map = new Map();
+      filtered.forEach((a) => {
+        const plat = a.devicePlatform || 'Evrensel';
+        const brand = a.deviceBrand || 'Evrensel';
+        const model = a.deviceModel || 'Tüm Cihazlar';
+        const key = `${plat}|${brand}|${model}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            platform: plat,
+            brand,
+            model,
+            items: [],
+            totalStock: 0,
+            lowCount: 0,
+            totalPurchase: 0,
+            totalSale: 0,
+          });
+        }
+        const g = map.get(key);
+        g.items.push(a);
+        g.totalStock += a.stock;
+        if (a.stock <= a.minStock) g.lowCount += 1;
+        g.totalPurchase += a.stock * a.purchasePrice;
+        g.totalSale += a.stock * a.salePrice;
+      });
+      return Array.from(map.values());
+    }, [filtered]);
+
+    const toggleGroup = (key) => {
+      setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const toggleAll = (expand) => {
+      const next = {};
+      grouped.forEach((g) => { next[g.key] = expand; });
+      setOpenGroups(next);
+    };
+
+    const openAddForDevice = (platform = 'iPhone', brand = 'Apple', model = '') => {
+      setForm({
+        devicePlatform: platform,
+        deviceBrand: platform === 'Evrensel' ? 'Evrensel' : brand,
+        deviceModel: platform === 'Evrensel' ? 'Tüm Cihazlar' : model,
+        barcode: '',
+        name: '',
+        category: 'Kılıf',
+        stock: 10,
+        minStock: 5,
+        purchasePrice: 0,
+        salePrice: 0,
+      });
+      setAddOpen(true);
+    };
+
+    // Catalog lookups for Add Modal
+    const availableBrands = useMemo(() => {
+      if (form.devicePlatform === 'Evrensel') return [];
+      return (catalog?.brands || []).filter((b) => b.platform === form.devicePlatform);
+    }, [catalog, form.devicePlatform]);
+
+    const selectedBrandObj = useMemo(() => {
+      return availableBrands.find((b) => b.name === form.deviceBrand) || null;
+    }, [availableBrands, form.deviceBrand]);
+
+    const availableModels = useMemo(() => {
+      if (form.devicePlatform === 'Evrensel') return [];
+      return (catalog?.models || []).filter((m) => {
+        if (m.platform !== form.devicePlatform) return false;
+        if (selectedBrandObj && m.brandId !== selectedBrandObj.id) return false;
+        return true;
+      });
+    }, [catalog, form.devicePlatform, selectedBrandObj]);
+
+    const handleSubmit = (e) => {
+      e.preventDefault();
+      if (!form.name.trim()) return;
+      const plat = form.devicePlatform;
+      const brand = plat === 'Evrensel' ? 'Evrensel' : (form.deviceBrand || 'Diğer');
+      const model = plat === 'Evrensel' ? 'Tüm Cihazlar' : (form.deviceModel || 'Genel');
+      const groupKey = `${plat}|${brand}|${model}`;
+
+      onAddAccessory({
+        id: 'acc-' + Date.now(),
+        devicePlatform: plat,
+        deviceBrand: brand,
+        deviceModel: model,
+        barcode: form.barcode.trim() || '869' + Math.floor(100000000 + Math.random() * 900000000),
+        name: form.name.trim(),
+        category: form.category,
+        stock: Number(form.stock) || 0,
+        minStock: Number(form.minStock) || 5,
+        purchasePrice: Number(form.purchasePrice) || 0,
+        salePrice: Number(form.salePrice) || 0,
+      });
+      setOpenGroups((prev) => ({ ...prev, [groupKey]: true }));
+      setAddOpen(false);
+    };
+
+    const grandTotalItems = filtered.length;
+    const grandTotalUnits = filtered.reduce((s, a) => s + a.stock, 0);
+    const grandTotalCost = filtered.reduce((s, a) => s + a.stock * a.purchasePrice, 0);
+    const grandTotalSale = filtered.reduce((s, a) => s + a.stock * a.salePrice, 0);
+
+    return (
+      <div className="space-y-4">
+        {/* TOP FILTER BAR */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl self-start flex-wrap">
+              {[
+                { id: 'all', label: `Tümü (${accessories.length})` },
+                { id: 'iPhone', label: 'iPhone / iPad' },
+                { id: 'Android', label: 'Android' },
+                { id: 'Evrensel', label: 'Evrensel' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setPlatformFilter(t.id)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                    platformFilter === t.id ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => toggleAll(true)}
+                className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                Tümünü Aç
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleAll(false)}
+                className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                onClick={() => openSellModal(null)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                <Icon name="cart" className="w-4 h-4" />
+                <span>Aksesuar Sat</span>
+              </button>
+              <button
+                onClick={() => openAddForDevice('iPhone', 'Apple', '')}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-brand-600 text-white hover:bg-brand-700"
+              >
+                <Icon name="plus" className="w-4 h-4" />
+                <span>Yeni Aksesuar</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-2.5 text-slate-400">
+                {searchLoading ? <Spinner className="w-4 h-4 text-brand-600" /> : <Icon name="search" className="w-4 h-4" />}
+              </span>
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cihaz modeli, aksesuar adı, kategori veya barkod ara..."
+                className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+              />
+              {searchLoading && (
+                <span className="absolute right-3 top-2.5 text-[11px] font-semibold text-brand-600">Aranıyor...</span>
+              )}
+            </div>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              <option value="all">Tüm Kategoriler</option>
+              {accCategories.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <button
+              onClick={() => setOnlyLow(!onlyLow)}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border transition whitespace-nowrap ${
+                onlyLow ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              Sadece Kritik Stoklar
+            </button>
+          </div>
+        </div>
+
+        {/* DEVICE-GROUPED ACCORDION LIST */}
+        <div className="space-y-3">
+          {grouped.map((group) => {
+            const isOpen = (search.trim() || categoryFilter !== 'all' || onlyLow) ? true : !!openGroups[group.key];
+            const badgeCls =
+              group.platform === 'iPhone'
+                ? 'bg-brand-100 text-brand-800 border-brand-200'
+                : group.platform === 'Android'
+                ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                : 'bg-slate-100 text-slate-700 border-slate-200';
+
+            return (
+              <div key={group.key} className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                {/* ACCORDION HEADER */}
+                <div
+                  onClick={() => toggleGroup(group.key)}
+                  className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/80 transition select-none"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-transform ${isOpen ? 'bg-brand-600 text-white rotate-90' : 'bg-slate-100 text-slate-600'}`}>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${badgeCls}`}>
+                          {group.platform}
+                        </span>
+                        <h3 className="font-bold text-sm sm:text-base text-slate-900 truncate">
+                          {group.platform === 'Evrensel' ? 'Evrensel / Tüm Cihazlar' : `${group.brand} — ${group.model}`}
+                        </h3>
+                        {group.lowCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                            {group.lowCount} Kritik
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {group.items.length} çeşit aksesuar • Toplam <strong>{group.totalStock} adet</strong> stok
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 ml-auto">
+                    <div className="text-right hidden sm:block">
+                      <div className="text-sm font-extrabold text-brand-700">{formatTRY(group.totalSale)}</div>
+                      <div className="text-[11px] text-slate-400">Alış: {formatTRY(group.totalPurchase)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openAddForDevice(group.platform, group.brand, group.model);
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-brand-50 text-brand-700 border border-brand-200 hover:bg-brand-100 whitespace-nowrap"
+                    >
+                      + Aksesuar Ekle
+                    </button>
+                  </div>
+                </div>
+
+                {/* ACCORDION BODY */}
+                {isOpen && (
+                  <div className="border-t border-slate-100">
+                    {/* Desktop Table */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-slate-50/70 text-slate-500 text-[11px] uppercase border-b border-slate-100">
+                          <tr>
+                            <th className="px-5 py-2.5 font-semibold">Barkod</th>
+                            <th className="px-4 py-2.5 font-semibold">Aksesuar Adı</th>
+                            <th className="px-4 py-2.5 font-semibold">Kategori</th>
+                            <th className="px-4 py-2.5 font-semibold text-center">Stok Adedi</th>
+                            <th className="px-4 py-2.5 font-semibold text-right">Alış</th>
+                            <th className="px-4 py-2.5 font-semibold text-right">Satış</th>
+                            <th className="px-5 py-2.5 font-semibold text-right">Toplam / İşlem</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {group.items.map((a) => {
+                            const isLow = a.stock <= a.minStock;
+                            return (
+                              <tr key={a.id} className="hover:bg-blue-50/30">
+                                <td className="px-5 py-3 font-mono text-xs text-slate-500">{a.barcode}</td>
+                                <td className="px-4 py-3 font-semibold text-slate-900">
+                                  {a.name}
+                                  {isLow && <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Kritik</span>}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-slate-600">{a.category}</td>
+                                <td className="px-4 py-3">
+                                  <div className="flex items-center justify-center gap-2">
+                                    <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-slate-700">-</button>
+                                    <span className={`w-9 text-center font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
+                                    <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-slate-700">+</button>
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-right text-slate-600">{formatTRY(a.purchasePrice)}</td>
+                                <td className="px-4 py-3 text-right font-semibold text-brand-700">{formatTRY(a.salePrice)}</td>
+                                <td className="px-5 py-3 text-right whitespace-nowrap">
+                                  <span className="font-bold text-slate-900 mr-2.5">{formatTRY(a.stock * a.salePrice)}</span>
+                                  <button
+                                    type="button"
+                                    disabled={a.stock <= 0}
+                                    onClick={() => openSellModal(a)}
+                                    className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-40"
+                                  >
+                                    Sat
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Mobile Cards */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {group.items.map((a) => {
+                        const isLow = a.stock <= a.minStock;
+                        return (
+                          <div key={a.id} className="p-4 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-sm text-slate-900 truncate">
+                                {a.name}
+                                {isLow && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700">Kritik</span>}
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5">{a.category} • Satış: <strong className="text-brand-700">{formatTRY(a.salePrice)}</strong></div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">-</button>
+                              <span className={`w-7 text-center text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
+                              <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">+</button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {grouped.length === 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">
+              Filtreye uygun aksesuar bulunamadı.
+            </div>
+          )}
+        </div>
+
+        {/* BOTTOM GRAND TOTAL SUMMARY */}
+        <div className="bg-brand-900 text-white rounded-2xl p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-sm">
+          <div className="text-xs sm:text-sm font-bold">
+            TOPLAM AKSESUAR STOK DEĞERİ ({grandTotalItems} Çeşit • {grandTotalUnits} Adet)
+          </div>
+          <div className="flex items-center gap-5 text-sm">
+            <span className="text-blue-200 font-semibold">Alış: {formatTRY(grandTotalCost)}</span>
+            <span className="text-emerald-300 font-extrabold">Satış Değeri: {formatTRY(grandTotalSale)}</span>
+          </div>
+        </div>
+
+        {/* ADD ACCESSORY MODAL (WITH DEVICE SELECTION FROM VERİ MERKEZİ) */}
+        <Modal
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          title="Yeni Aksesuar Ekle"
+          subtitle="Aksesuarın uyumlu olduğu cihazı Veri Merkezi üzerinden seçin"
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* UYUMLU CİHAZ SEÇİMİ */}
+            <div className="bg-brand-50/50 border border-brand-200 rounded-xl p-3.5 space-y-3">
+              <div className="text-xs font-bold uppercase text-brand-800">Uyumlu Cihaz Seçimi *</div>
+              <div className="grid grid-cols-3 gap-2">
+                {['iPhone', 'Android', 'Evrensel'].map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      const firstBrand = (catalog?.brands || []).find((b) => b.platform === p);
+                      setForm({
+                        ...form,
+                        devicePlatform: p,
+                        deviceBrand: p === 'Evrensel' ? 'Evrensel' : (firstBrand?.name || ''),
+                        deviceModel: p === 'Evrensel' ? 'Tüm Cihazlar' : '',
+                      });
+                    }}
+                    className={`py-2 text-xs font-bold rounded-xl border transition ${
+                      form.devicePlatform === p
+                        ? 'bg-brand-600 text-white border-brand-600'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {p === 'Evrensel' ? 'Evrensel (Tümü)' : p}
+                  </button>
+                ))}
+              </div>
+
+              {form.devicePlatform !== 'Evrensel' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Marka *</label>
+                    <Select2
+                      required
+                      value={form.deviceBrand}
+                      onChange={(val) => setForm({ ...form, deviceBrand: val, deviceModel: val === 'Tüm Markalar' ? 'Tüm Modeller' : '' })}
+                      options={[
+                        ...(form.devicePlatform === 'Android' ? [{ value: 'Tüm Markalar', label: 'Tüm Markalar (Android Geneli)' }] : []),
+                        ...availableBrands.map((b) => ({ value: b.name, label: b.name })),
+                      ]}
+                      placeholder="Marka seçiniz..."
+                      searchPlaceholder="Marka ara..."
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Uyumlu Model *</label>
+                    <Select2
+                      required
+                      value={form.deviceModel}
+                      onChange={(val) => setForm({ ...form, deviceModel: val })}
+                      options={[
+                        { value: 'Tüm Modeller', label: `Tüm Modeller (${form.deviceBrand || form.devicePlatform})` },
+                        ...(form.deviceBrand === 'Tüm Markalar' ? [] : availableModels.map((m) => ({ value: m.name, label: m.name }))),
+                      ]}
+                      placeholder={form.deviceBrand ? 'Model seçiniz...' : 'Önce marka seçin'}
+                      searchPlaceholder="Model ara..."
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Aksesuar Adı *</label>
+                <input
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Örn: MagSafe Kılıf, Hayalet Cam..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                <select
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                >
+                  {accCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Barkod</label>
+                <input
+                  value={form.barcode}
+                  onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                  placeholder="Boş bırakılırsa otomatik"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Stok Adedi</label>
+                  <input type="number" min="0" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Kritik Eşik</label>
+                  <input type="number" min="0" value={form.minStock} onChange={(e) => setForm({ ...form, minStock: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Alış Fiyatı (₺)</label>
+                <input type="number" min="0" value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Satış Fiyatı (₺)</label>
+                <input type="number" min="0" value={form.salePrice} onChange={(e) => setForm({ ...form, salePrice: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200">Vazgeç</button>
+              <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700">Aksesuarı Kaydet</button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* ACCESSORY SALE MODAL */}
+        <Modal
+          open={sellModalOpen}
+          onClose={() => setSellModalOpen(false)}
+          title="Aksesuar Satışı Yap"
+          subtitle="Stoktan otomatik düşer, seçilen kasa/banka kartına ve raporlara işlenir"
+        >
+          <form onSubmit={handleSellSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Aksesuar *</label>
+                <Select2
+                  required
+                  value={sellForm.accessoryId}
+                  onChange={(val) => {
+                    const item = accessories.find((a) => a.id === val);
+                    setSellForm({ ...sellForm, accessoryId: val, unitSaleTL: item?.salePrice || 0 });
+                  }}
+                  options={accessories.map((a) => ({
+                    value: a.id,
+                    label: `${a.name} (${a.deviceModel}) • Stok: ${a.stock} • ${formatTRY(a.salePrice)}`,
+                    searchKey: `${a.name} ${a.barcode} ${a.category} ${a.deviceModel}`,
+                  }))}
+                  placeholder="Aksesuar seçin..."
+                  searchPlaceholder="Aksesuar veya model ara..."
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Müşteri *</label>
+                <Select2
+                  required
+                  value={sellForm.customerId}
+                  onChange={(val) => setSellForm({ ...sellForm, customerId: val })}
+                  options={customers.map((c) => ({ value: c.id, label: `${c.name} (${c.phone})`, searchKey: `${c.name} ${c.phone}` }))}
+                  placeholder="Müşteri seçin..."
+                  searchPlaceholder="Müşteri ara..."
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Adet *</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={sellForm.qty}
+                  onChange={(e) => setSellForm({ ...sellForm, qty: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Birim Satış (₺) *</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={sellForm.unitSaleTL}
+                  onChange={(e) => setSellForm({ ...sellForm, unitSaleTL: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="col-span-2 sm:col-span-1 flex flex-col justify-end">
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-extrabold text-emerald-800">
+                  Toplam: {formatTRY((Number(sellForm.qty) || 0) * (Number(sellForm.unitSaleTL) || 0))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ödeme Yöntemi *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSellForm({ ...sellForm, paymentMethod: 'nakit' })}
+                    className={`py-2 text-xs font-bold rounded-xl border ${sellForm.paymentMethod === 'nakit' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}
+                  >
+                    Nakit (Merkez Kasa)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSellForm({ ...sellForm, paymentMethod: 'kart' })}
+                    className={`py-2 text-xs font-bold rounded-xl border ${sellForm.paymentMethod === 'kart' ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-600 border-slate-200'}`}
+                  >
+                    Kart / POS
+                  </button>
+                </div>
+              </div>
+              {sellForm.paymentMethod === 'kart' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Banka / POS Kartı *</label>
+                  <Select2
+                    required
+                    value={sellForm.accountId}
+                    onChange={(val) => setSellForm({ ...sellForm, accountId: val })}
+                    options={bankAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.cardNumber})`, searchKey: `${a.name} ${a.bankName}` }))}
+                    placeholder="Kart seçin..."
+                    searchPlaceholder="Banka ara..."
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Not</label>
+              <input
+                value={sellForm.note}
+                onChange={(e) => setSellForm({ ...sellForm, note: e.target.value })}
+                placeholder="Aksesuar satış notu..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button type="button" onClick={() => setSellModalOpen(false)} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200">Vazgeç</button>
+              <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">Satışı Kaydet</button>
+            </div>
+          </form>
+        </Modal>
+      </div>
+    );
+  }
+
+  window.App.Pages = window.App.Pages || {};
+  window.App.Pages.AccessoriesPage = AccessoriesPage;
+})();
