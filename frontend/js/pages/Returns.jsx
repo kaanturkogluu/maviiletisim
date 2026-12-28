@@ -15,6 +15,7 @@
 
   function ReturnsPage({ returns, devices, sales = [], customers, accounts = [], onAddReturn, onReturnToStock }) {
     const [open, setOpen] = useState(false);
+    const [detailReturn, setDetailReturn] = useState(null);
 
     const [stockQuery, setStockQuery] = useState('');
     const [searching, setSearching] = useState(false);
@@ -22,7 +23,7 @@
     const [foundDevice, setFoundDevice] = useState(null);
     const [foundLastSale, setFoundLastSale] = useState(null);
 
-    const bankAccounts = useMemo(() => accounts.filter((a) => a.type !== 'merkez_kasa'), [accounts]);
+    const bankAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type !== 'merkez_kasa'), [accounts]);
     const inStockDevices = useMemo(() => devices.filter((d) => d.status === 'Stokta'), [devices]);
 
     const [form, setForm] = useState({
@@ -34,7 +35,7 @@
       qty: 1,
       rate: 0,
       amountTL: 0,
-      stockAction: 'İade', // 'Stokta' | 'İade'
+      stockAction: 'Stokta', // Geri alınan cihaz otomatik stoğa girer
       reason: '',
       // Cihaz Değişimi alanları
       exchangeDeviceId: '',
@@ -67,7 +68,7 @@
         qty: 1,
         rate: 0,
         amountTL: 0,
-        stockAction: 'İade',
+        stockAction: 'Stokta',
         reason: '',
         exchangeDeviceId: '',
         exchangeNewPriceTL: 0,
@@ -93,9 +94,14 @@
       setFoundLastSale(null);
 
       setTimeout(() => {
-        const match = devices.find(
-          (d) => String(d.stockCode || '').toLowerCase() === clean || String(d.imei || '').toLowerCase().endsWith(clean)
-        );
+        // 1) Exact stockCode match first (prevents 5-digit code collision), then IMEI/Serial suffix fallback
+        const match =
+          devices.find((d) => String(d.stockCode || '').toLowerCase() === clean) ||
+          devices.find(
+            (d) =>
+              String(d.imei || '').toLowerCase().endsWith(clean) ||
+              String(d.serialNo || '').toLowerCase().endsWith(clean)
+          );
         setSearching(false);
 
         if (!match) {
@@ -105,27 +111,43 @@
         }
 
         // HİÇ SATILMAMIŞ CİHAZLARIN GERİ ALIMINI ENGELLE!
-        const relatedSales = sales
-          .filter((s) => s.deviceId === match.id)
-          .sort((a, b) => new Date(b.date) - new Date(a.date));
-        const lastSale = relatedSales[0] || null;
-
-        if (match.status !== 'Satıldı' || !lastSale) {
+        if (match.status !== 'Satıldı') {
           setSearchError(
-            `"#${match.stockCode}" (${match.brand} ${match.model}) şu an "${match.status}" durumunda ve aktif satışı bulunmuyor. Hiç satılmamış cihaz geri alınamaz!`
+            `"#${match.stockCode}" (${match.brand} ${match.model}) şu an "${match.status}" durumunda. Sadece "Satıldı" durumundaki cihazlar geri alınabilir!`
           );
           setForm((prev) => ({ ...prev, deviceId: '', customerId: '', rate: 0, amountTL: 0 }));
           return;
         }
 
+        // Find last sale OR last exchange where this device was given out
+        const relatedSales = sales
+          .filter((s) => s.deviceId === match.id)
+          .sort((a, b) => new Date(b.date) - new Date(a.date));
+        const relatedExchanges = returns
+          .filter((r) => r.exchange && r.exchange.newDeviceId === match.id)
+          .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        const lastSale =
+          relatedSales[0] ||
+          (relatedExchanges[0]
+            ? {
+                date: relatedExchanges[0].date,
+                customerId: relatedExchanges[0].customerId,
+                totalAmountTL: relatedExchanges[0].exchange.newDevicePriceTL || match.salePriceTL || 0,
+                methodLabel: 'Cihaz Değişimi',
+              }
+            : null);
+
         setFoundDevice(match);
         setFoundLastSale(lastSale);
 
-        const defaultAmount = lastSale.totalAmountTL || match.salePriceTL || 0;
+        const defaultAmount = lastSale?.totalAmountTL || match.salePriceTL || match.purchasePriceTL || 0;
+        const defaultCustomerId = lastSale?.customerId || match.purchasedFromId || customers[0]?.id || '';
+
         setForm((prev) => ({
           ...prev,
           deviceId: match.id,
-          customerId: lastSale.customerId,
+          customerId: defaultCustomerId,
           currency: 'TL',
           qty: 1,
           rate: defaultAmount,
@@ -178,7 +200,7 @@
         qty: Number(form.qty) || 1,
         rate: Number(form.rate) || 0,
         amountTL: Number(form.amountTL) || 0,
-        stockAction: form.stockAction,
+        stockAction: 'Stokta',
         reason: form.reason.trim() || 'Cihaz geri alımı',
         exchange: isExchange
           ? {
@@ -226,6 +248,9 @@
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-100 text-xs text-slate-500">
+            Detaylı geri alım, değişim ve kontrol notlarını görmek için satıra <strong>çift tıklayın</strong> (mobilde dokunun).
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
@@ -242,7 +267,13 @@
                 {returns.map((r) => {
                   const dev = getDevice(r.deviceId);
                   return (
-                    <tr key={r.id} className="hover:bg-slate-50">
+                    <tr
+                      key={r.id}
+                      onDoubleClick={() => setDetailReturn({ ret: r, device: dev })}
+                      onClick={() => { if (window.innerWidth < 768) setDetailReturn({ ret: r, device: dev }); }}
+                      className="clickable-row"
+                      title="Geri alım detayını görmek için çift tıklayın"
+                    >
                       <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTimeTR(r.date)}</td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{dev ? `${dev.brand} ${dev.model}` : 'Cihaz'}</div>
@@ -293,6 +324,139 @@
             </table>
           </div>
         </div>
+
+        {/* GERİ ALIM DETAY MODAL (DOUBLE CLICK) */}
+        <Modal
+          open={!!detailReturn}
+          onClose={() => setDetailReturn(null)}
+          title={detailReturn ? `${detailReturn.device ? `${detailReturn.device.brand} ${detailReturn.device.model}` : 'Cihaz'} — Geri Alım Detayı` : ''}
+          subtitle={detailReturn ? `${getCustomerName(detailReturn.ret.customerId)} • ${formatDateTimeTR(detailReturn.ret.date)}` : ''}
+          size="lg"
+        >
+          {detailReturn && (() => {
+            const r = detailReturn.ret;
+            const d = detailReturn.device;
+            const snap = r.deviceSnapshot || {};
+            const exDev = r.exchange?.newDeviceId ? getDevice(r.exchange.newDeviceId) : null;
+            return (
+              <div className="space-y-4 text-xs">
+                {/* Üst Bilgi Bandı */}
+                <div className="bg-rose-50/70 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {d?.stockCode && (
+                        <span className="font-mono font-extrabold px-2 py-0.5 rounded-md bg-brand-700 text-white">
+                          #{d.stockCode}
+                        </span>
+                      )}
+                      <span className="px-2.5 py-0.5 rounded-full font-bold bg-rose-600 text-white">
+                        {r.returnMethod}
+                      </span>
+                      {d && (
+                        <span className={`px-2 py-0.5 rounded-full font-bold ${getStatusBadgeClass(d.status)}`}>
+                          Güncel Durum: {d.status}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-base font-extrabold text-slate-900 mt-1.5">
+                      {d ? `${d.brand} ${d.model}` : 'Cihaz'}
+                    </div>
+                    <div className="text-slate-600 mt-0.5">
+                      Müşteri: <strong>{getCustomerName(r.customerId)}</strong> • {formatDateTimeTR(r.date)}
+                    </div>
+                  </div>
+                  <div className="sm:text-right shrink-0">
+                    <div className="text-[11px] text-rose-700 font-semibold">Geri Alım Tutarı</div>
+                    <div className="text-lg font-extrabold text-rose-700">
+                      {formatCurrencyDetail(r.currency, r.qty, r.rate, r.amountTL)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cihaz & Finans Detayları */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1">
+                    <div className="text-[11px] font-bold uppercase text-slate-500">Cihaz Bilgileri</div>
+                    {d ? (
+                      <>
+                        <div><strong>Özellikler:</strong> {d.platform} • {d.ram ? `${d.ram} RAM • ` : ''}{d.storage} • {d.color}</div>
+                        <div><strong>Bölge / Alış Tipi:</strong> {d.region} • {d.invoiceType}</div>
+                        {d.category === 'tablet' ? (
+                          <div><strong>Seri No:</strong> <span className="font-mono">{d.serialNo || '-'}</span></div>
+                        ) : (
+                          <div><strong>IMEI 1:</strong> <span className="font-mono">{d.imei || '-'}</span>{d.imei2 ? ` • IMEI 2: ${d.imei2}` : ''}</div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="text-slate-400">Cihaz bilgisi bulunamadı</div>
+                    )}
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1">
+                    <div className="text-[11px] font-bold uppercase text-slate-500">Ödeme & Geri Alım Detayı</div>
+                    <div><strong>Yöntem:</strong> {r.returnMethod}</div>
+                    {r.refundAccountId && (
+                      <div><strong>İade Yapılan Kart:</strong> <span className="font-bold text-brand-700">{getAccountName(r.refundAccountId)}</span></div>
+                    )}
+                    {r.returnMethod === 'Cariye Alacak Kaydı' && (
+                      <div className="text-amber-800 font-semibold">Müşteriye borç olarak kaydedildi</div>
+                    )}
+                    <div><strong>Geri Alım Nedeni:</strong> {r.reason || '-'}</div>
+                  </div>
+                </div>
+
+                {/* Cihaz Değişimi Varsa */}
+                {r.exchange && (
+                  <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 space-y-1.5">
+                    <div className="text-[11px] font-bold uppercase text-indigo-900">Cihaz Değişimi Detayı</div>
+                    <div className="text-sm font-bold text-slate-900">
+                      Verilen Yeni Cihaz: {exDev ? `${exDev.brand} ${exDev.model} (#${exDev.stockCode})` : r.exchange.newDeviceLabel}
+                    </div>
+                    <div className="text-slate-700">
+                      Yeni Cihaz Tutarı: <strong>{formatTRY(r.exchange.newDevicePriceTL)}</strong> • {r.exchange.summary}
+                    </div>
+                  </div>
+                )}
+
+                {/* Geri Alım Anındaki Kontrol Snapshot'ı */}
+                <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3.5 space-y-2">
+                  <div className="text-[11px] font-bold uppercase text-amber-900">Geri Alım Anı Cihaz Kontrolü (Snapshot)</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {d?.platform === 'iPhone' && snap.batteryHealth != null && (
+                      <span className={`px-2 py-0.5 rounded-full font-bold ${getBatteryBadgeClass(snap.batteryHealth)}`}>
+                        O Anki Pil: %{snap.batteryHealth}
+                      </span>
+                    )}
+                    {d?.platform === 'iPhone' && snap.warrantyEnd && (
+                      <span className="px-2 py-0.5 rounded-full bg-white border border-amber-200 font-semibold text-slate-700">
+                        Garanti: {formatDateTR(snap.warrantyEnd)} ({calcRemainingWarranty(snap.warrantyEnd).text})
+                      </span>
+                    )}
+                    {snap.condition && (
+                      <span className="px-2 py-0.5 rounded-full bg-white border border-amber-200 font-semibold text-slate-700">
+                        Durum: {snap.condition}
+                      </span>
+                    )}
+                  </div>
+                  {Array.isArray(snap.notes) && snap.notes.length > 0 ? (
+                    <ul className="space-y-1 text-amber-950 pt-1">
+                      {snap.notes.map((line, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="w-4 h-4 rounded-full bg-amber-200 text-amber-900 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            {i + 1}
+                          </span>
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="text-slate-500 italic">Bu geri alım için ek kontrol notu girilmemiş.</div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
 
         {/* CİHAZ GERİ AL MODAL */}
         <Modal
@@ -397,10 +561,16 @@
                     </div>
                     <div className="bg-white/80 rounded-xl p-2.5 border border-brand-100">
                       <div className="text-[10px] text-slate-400 uppercase font-semibold">Satış Bilgisi (Önceki Ödeme)</div>
-                      <div className="font-bold text-slate-900">{getCustomerName(foundLastSale.customerId)}</div>
-                      <div className="text-slate-600">
-                        {formatDateTimeTR(foundLastSale.date)} • {foundLastSale.methodLabel || getSaleMethodLabel(foundLastSale.method)}
-                      </div>
+                      {foundLastSale ? (
+                        <>
+                          <div className="font-bold text-slate-900">{getCustomerName(foundLastSale.customerId)}</div>
+                          <div className="text-slate-600">
+                            {formatDateTimeTR(foundLastSale.date)} • {foundLastSale.methodLabel || getSaleMethodLabel(foundLastSale.method)}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-slate-600 font-semibold">Durum: Satıldı (manuel veya doğrudan çıkış)</div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -691,17 +861,11 @@
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Geri Alınan Cihazın Yeni Durumu</label>
-                    <select value={form.stockAction} onChange={(e) => setForm({ ...form, stockAction: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white">
-                      <option value="Stokta">Tekrar Satış Stoğuna Al (Stokta)</option>
-                      <option value="İade">Geri Alım / Servis İnceleme Havuzuna Al</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Geri Alım Nedeni</label>
-                    <input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Örn: Model yükseltme / Arıza / Vazgeçme" className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Geri Alım Nedeni</label>
+                  <input value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Örn: Model yükseltme / Arıza / Vazgeçme" className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+                  <div className="text-[11px] text-emerald-700 font-semibold mt-1">
+                    ✓ Geri alınan cihaz kaydedildiğinde otomatik olarak <strong>Stokta</strong> durumuna geçer.
                   </div>
                 </div>
               </div>

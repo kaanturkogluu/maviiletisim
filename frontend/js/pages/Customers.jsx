@@ -3,7 +3,7 @@
   const { formatTRY, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone } = window.App.Utils;
   const { Icon, Spinner, Modal } = window.App.Components;
 
-  function CustomersPage({ customers, devices, sales, returns, accounts = [], onAddCustomer, onEditCustomer, onPayCustomerDebt }) {
+  function CustomersPage({ customers, devices, sales, returns, debtPayments = [], accounts = [], onAddCustomer, onEditCustomer, onPayCustomerDebt }) {
     const [search, setSearch] = useState('');
     const [searchLoading, setSearchLoading] = useState(false);
     const [typeFilter, setTypeFilter] = useState('all'); // all | Bireysel | Esnaf / Toptancı
@@ -29,19 +29,35 @@
         const boughtList = sales.filter((s) => s.customerId === c.id);
         const soldToUsList = devices.filter((d) => d.purchasedFromId === c.id);
         const returnList = (returns || []).filter((r) => r.customerId === c.id);
+        const customerDebtPayments = (debtPayments || []).filter((dp) => dp.customerId === c.id);
+
         const totalBoughtTL = boughtList.reduce((s, x) => s + (Number(x.totalAmountTL) || 0), 0);
         const totalSoldToUsTL = soldToUsList.reduce((s, d) => s + (Number(d.purchasePriceTL) || 0), 0);
+
+        // Single source of truth for Müşteriye Borcumuz:
+        // (Veresiye cihaz alışları + Cariye Alacak geri alımları) - Yapılan borç ödemeleri
+        const debtFromDevices = soldToUsList
+          .filter((d) => d.purchasePaymentAccountId === 'borc')
+          .reduce((s, d) => s + (Number(d.purchasePriceTL) || 0), 0);
+        const debtFromReturns = returnList
+          .filter((r) => r.returnMethod === 'Cariye Alacak Kaydı')
+          .reduce((s, r) => s + (Number(r.amountTL) || 0), 0);
+        const paidDebt = customerDebtPayments.reduce((s, dp) => s + (Number(dp.amountTL) || 0), 0);
+        const computedDebtTL = Math.max(0, debtFromDevices + debtFromReturns - paidDebt);
+
         return {
           ...c,
+          debtToCustomerTL: computedDebtTL,
           boughtList,
           soldToUsList,
           returnList,
+          customerDebtPayments,
           totalBoughtTL,
           totalSoldToUsTL,
           totalVolumeTL: totalBoughtTL + totalSoldToUsTL,
         };
       });
-    }, [customers, devices, sales, returns]);
+    }, [customers, devices, sales, returns, debtPayments]);
 
     const filtered = useMemo(() => {
       return enrichedCustomers.filter((c) => {
@@ -311,6 +327,11 @@
                 <div>
                   <div className="font-bold text-sm text-slate-900">{c.name}</div>
                   <div className="text-xs text-slate-500">{c.phone} • {c.type}</div>
+                  {c.debtToCustomerTL > 0 && (
+                    <div className="inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      Müşteriye Borcumuz: {formatTRY(c.debtToCustomerTL)}
+                    </div>
+                  )}
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-bold text-emerald-700">+{formatTRY(c.totalBoughtTL)}</div>
@@ -352,8 +373,12 @@
                   <div className="text-base font-extrabold text-rose-900 mt-0.5">{activeDetail.returnList.length} Adet</div>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                  <div className="text-[11px] text-slate-500 font-semibold">Toplam Hacim</div>
-                  <div className="text-base font-extrabold text-slate-800 mt-0.5">{formatTRY(activeDetail.totalVolumeTL)}</div>
+                  <div className="text-[11px] text-slate-500 font-semibold">
+                    {activeDetail.debtToCustomerTL > 0 ? 'Müşteriye Borcumuz' : 'Toplam Hacim'}
+                  </div>
+                  <div className={`text-base font-extrabold mt-0.5 ${activeDetail.debtToCustomerTL > 0 ? 'text-amber-700' : 'text-slate-800'}`}>
+                    {activeDetail.debtToCustomerTL > 0 ? formatTRY(activeDetail.debtToCustomerTL) : formatTRY(activeDetail.totalVolumeTL)}
+                  </div>
                 </div>
               </div>
 
@@ -543,7 +568,7 @@
                   onChange={(e) => setDebtPayForm({ ...debtPayForm, accountId: e.target.value })}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
                 >
-                  {accounts.map((a) => (
+                  {accounts.filter((a) => !a.deletedAt).map((a) => (
                     <option key={a.id} value={a.id}>{a.name} ({formatTRY(a.balance)})</option>
                   ))}
                 </select>

@@ -124,7 +124,8 @@
     }, [openNewTrigger]);
 
     const inStockDevices = useMemo(() => devices.filter((d) => d.status === 'Stokta'), [devices]);
-    const bankAccounts = useMemo(() => accounts.filter((a) => a.type !== 'merkez_kasa'), [accounts]);
+    // Satış tahsilatı sadece aktif Banka / POS hesaplarına yapılır (dükkanın kendi kredi kartına değil)
+    const bankAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type === 'banka'), [accounts]);
 
     const openNewModal = () => {
       setEditingSaleId(null);

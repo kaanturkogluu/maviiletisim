@@ -141,7 +141,7 @@
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900 mb-3">Kasa & Banka Hesapları Özeti</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {accounts.map((a) => (
+            {accounts.filter((a) => !a.deletedAt).map((a) => (
               <div key={a.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="text-xs text-slate-500">{a.bankName}</div>
                 <div className="font-bold text-slate-900 text-sm">{a.name}</div>

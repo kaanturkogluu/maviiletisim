@@ -65,6 +65,7 @@
 
     const [quickDeviceTrigger, setQuickDeviceTrigger] = useState(0);
     const [quickSaleTrigger, setQuickSaleTrigger] = useState(0);
+    const [quickAccSaleTrigger, setQuickAccSaleTrigger] = useState(0);
 
     const showToast = (msg) => {
       setToast(msg);
@@ -449,7 +450,7 @@
         ...payload,
         giftAccessories: resolvedGifts,
         giftCostTL: totalGiftCostTL,
-        purchaseCostTL: (dev?.purchasePriceTL || 0) + totalGiftCostTL,
+        purchaseCostTL: dev?.purchasePriceTL || 0,
         deviceSnapshot: dev ? {
           batteryHealth: dev.batteryHealth,
           warrantyEnd: dev.warrantyEnd,
@@ -751,6 +752,10 @@
           setActivePage('sales');
           setQuickSaleTrigger((n) => n + 1);
         }}
+        onQuickAccessorySale={() => {
+          setActivePage('accessories');
+          setQuickAccSaleTrigger((n) => n + 1);
+        }}
       >
         {toast && (
           <div className="fixed top-4 right-4 z-50 bg-brand-900 text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl shadow-xl border border-brand-700">
@@ -783,6 +788,7 @@
             initialFilter={pageFilter}
             onAddDevice={handleAddDevice}
             onEditDevice={handleEditDevice}
+            onQuickAddCustomer={handleAddCustomer}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             openAddTrigger={quickDeviceTrigger}
           />
@@ -801,6 +807,7 @@
             initialFilter={pageFilter}
             onAddDevice={handleAddDevice}
             onEditDevice={handleEditDevice}
+            onQuickAddCustomer={handleAddCustomer}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             openAddTrigger={0}
           />
@@ -816,6 +823,7 @@
             onUpdateStock={handleUpdateAccessoryStock}
             onAddAccessory={handleAddAccessory}
             onSellAccessory={handleSellAccessory}
+            openSellTrigger={quickAccSaleTrigger}
           />
         )}
 
@@ -854,6 +862,7 @@
             devices={devices}
             sales={sales}
             returns={returns}
+            debtPayments={debtPayments}
             accounts={accounts}
             onAddCustomer={handleAddCustomer}
             onEditCustomer={handleEditCustomer}

@@ -10,6 +10,9 @@
     getBatteryBadgeClass,
     getStatusBadgeClass,
     getSaleMethodLabel,
+    formatPhoneTR,
+    normalizePhoneDigits,
+    findCustomerByPhone,
     DEVICE_REGIONS,
     DEVICE_INVOICE_TYPES,
   } = window.App.Utils;
@@ -29,7 +32,7 @@
     return `${d}.${m}.${y} ${timePart || '00:00'}`;
   }
 
-  function DevicesPage({ category, devices, allDevices, customers, sales = [], returns = [], accounts = [], catalog, initialFilter, onAddDevice, onEditDevice, onGoToDataCenter, openAddTrigger }) {
+  function DevicesPage({ category, devices, allDevices, customers, sales = [], returns = [], accounts = [], catalog, initialFilter, onAddDevice, onEditDevice, onQuickAddCustomer, onGoToDataCenter, openAddTrigger }) {
     const isPhone = category === 'telefon';
     const title = isPhone ? 'Telefonlar' : 'Tabletler';
 
@@ -52,6 +55,44 @@
     const [detailDevice, setDetailDevice] = useState(null);
     const [addOpen, setAddOpen] = useState(false);
     const [editingDeviceId, setEditingDeviceId] = useState(null);
+    const [quickCustOpen, setQuickCustOpen] = useState(false);
+    const [quickCustName, setQuickCustName] = useState('');
+    const [quickCustPhone, setQuickCustPhone] = useState('');
+    const [quickCustType, setQuickCustType] = useState('Bireysel');
+    const [quickCustSaving, setQuickCustSaving] = useState(false);
+    const [quickCustError, setQuickCustError] = useState('');
+
+    const handleQuickCustomerSave = () => {
+      if (!quickCustName.trim() || quickCustSaving || !onQuickAddCustomer) return;
+      const digits = normalizePhoneDigits(quickCustPhone);
+      if (digits.length !== 11) {
+        setQuickCustError('Geçerli 11 haneli telefon numarası girin (Örn: 0505 712 88 31).');
+        return;
+      }
+      setQuickCustError('');
+      setQuickCustSaving(true);
+      const formatted = formatPhoneTR(digits);
+
+      setTimeout(() => {
+        const dup = findCustomerByPhone(customers, formatted);
+        if (dup) {
+          setQuickCustSaving(false);
+          setQuickCustError(`Bu telefon numarası zaten kayıtlı: ${dup.name} (${formatPhoneTR(dup.phone)}). Kayıt eklenmedi.`);
+          return;
+        }
+        const created = onQuickAddCustomer({
+          name: quickCustName.trim(),
+          phone: formatted,
+          type: quickCustType,
+        });
+        setForm((prev) => ({ ...prev, purchasedFromId: created.id }));
+        setQuickCustName('');
+        setQuickCustPhone('');
+        setQuickCustType('Bireysel');
+        setQuickCustSaving(false);
+        setQuickCustOpen(false);
+      }, 450);
+    };
 
     useEffect(() => {
       if (initialFilter?.status) setStatusFilter(initialFilter.status);
@@ -94,8 +135,8 @@
     const [form, setForm] = useState(makeEmptyForm);
 
     const stockCodePreview = useMemo(
-      () => generateStockCode(form.imei || form.serialNo, allDevices, editingDeviceId),
-      [form.imei, form.serialNo, allDevices, editingDeviceId]
+      () => generateStockCode(isPhone ? form.imei : form.serialNo, allDevices, editingDeviceId),
+      [isPhone, form.imei, form.serialNo, allDevices, editingDeviceId]
     );
 
     const openCreateModal = () => {
@@ -174,7 +215,7 @@
         if (invoiceFilter !== 'all' && d.invoiceType !== invoiceFilter) return false;
         if (search.trim()) {
           const q = search.toLowerCase();
-          const hay = `${d.brand} ${d.model} ${d.imei} ${d.stockCode} ${d.color} ${d.storage}`.toLowerCase();
+          const hay = `${d.brand} ${d.model} ${d.imei || ''} ${d.serialNo || ''} ${d.stockCode} ${d.color} ${d.storage}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -305,8 +346,8 @@
         ram: form.ram || '',
         storage: form.storage || '-',
         color: finalColor || '-',
-        imei: form.imei.trim() || '-',
-        imei2: form.imei2.trim(),
+        imei: isPhone ? (form.imei.trim() || '-') : '',
+        imei2: isPhone ? form.imei2.trim() : '',
         serialNo: form.serialNo.trim() || '-',
         stockCode: effectiveStockCode,
         condition: form.condition,
@@ -379,7 +420,7 @@
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Model, IMEI, stok kodu veya renk ara..."
+                placeholder={isPhone ? 'Model, IMEI, stok kodu veya renk ara...' : 'Model, Seri No, stok kodu veya renk ara...'}
                 className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
               />
               {searchLoading && (
@@ -431,7 +472,7 @@
                 <tr>
                   <th className="px-4 py-3 font-semibold">Stok Kodu</th>
                   <th className="px-4 py-3 font-semibold">Cihaz / Platform</th>
-                  <th className="px-4 py-3 font-semibold">IMEI / Seri No</th>
+                  <th className="px-4 py-3 font-semibold">{isPhone ? 'IMEI / Seri No' : 'Seri No'}</th>
                   <th className="px-4 py-3 font-semibold">Pil & Garanti</th>
                   <th className="px-4 py-3 font-semibold">Kaynak / Müşteri</th>
                   <th className="px-4 py-3 font-semibold">Durum</th>
@@ -465,8 +506,14 @@
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-600">
-                        <div>{d.imei}</div>
-                        {d.imei2 && <div className="text-[11px] text-slate-400">2: {d.imei2}</div>}
+                        {isPhone ? (
+                          <>
+                            <div>{d.imei}</div>
+                            {d.imei2 && <div className="text-[11px] text-slate-400">2: {d.imei2}</div>}
+                          </>
+                        ) : (
+                          <div>{d.serialNo || d.imei || '-'}</div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         {d.platform === 'iPhone' ? (
@@ -611,7 +658,13 @@
           open={!!detailDevice}
           onClose={() => setDetailDevice(null)}
           title={detailDevice ? `${detailDevice.brand} ${detailDevice.model} — Cihaz Geçmişi` : ''}
-          subtitle={detailDevice ? `Stok Kodu: #${detailDevice.stockCode} • IMEI: ${detailDevice.imei}${detailDevice.imei2 ? ` / ${detailDevice.imei2}` : ''}` : ''}
+          subtitle={
+            detailDevice
+              ? (isPhone
+                  ? `Stok Kodu: #${detailDevice.stockCode} • IMEI: ${detailDevice.imei}${detailDevice.imei2 ? ` / ${detailDevice.imei2}` : ''}`
+                  : `Stok Kodu: #${detailDevice.stockCode} • Seri No: ${detailDevice.serialNo || detailDevice.imei || '-'}`)
+              : ''
+          }
           size="xl"
         >
           {detailDevice && (
@@ -819,7 +872,103 @@
           size="xl"
         >
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* 1. CİHAZ TİPİ * (ANDROID / İPHONE AYRIMI) */}
+            {/* 1. ALINAN MÜŞTERİ + ALIŞ ÖDEME KAYNAĞI (EN ÜSTTE) */}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`rounded-xl p-3 border ${form.invoiceType === 'MF' ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-700">
+                      {form.invoiceType === 'MF' ? 'MF — Hangi Müşteriden Alındı? *' : 'Alınan Müşteri / Cari *'}
+                    </label>
+                    {onQuickAddCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => { setQuickCustOpen(!quickCustOpen); setQuickCustError(''); }}
+                        className="text-[11px] font-semibold text-brand-600 hover:underline"
+                      >
+                        + Hızlı Müşteri Ekle
+                      </button>
+                    )}
+                  </div>
+                  <Select2
+                    required
+                    value={form.purchasedFromId}
+                    onChange={(val) => setForm({ ...form, purchasedFromId: val })}
+                    options={customers.map((c) => ({ value: c.id, label: `${c.name} (${c.type})`, searchKey: `${c.name} ${c.phone} ${c.type}` }))}
+                    placeholder="Müşteri seçiniz..."
+                    searchPlaceholder="Müşteri ara..."
+                  />
+                </div>
+
+                <div className="rounded-xl p-3 border bg-brand-50/40 border-brand-200">
+                  <label className="block text-xs font-semibold text-brand-900 mb-1">
+                    Alış Ödemesi Hangi Kasa / Karttan Çıktı? *
+                  </label>
+                  <select
+                    value={form.purchasePaymentAccountId}
+                    onChange={(e) => setForm({ ...form, purchasePaymentAccountId: e.target.value })}
+                    disabled={!!editingDeviceId}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl disabled:bg-slate-100"
+                  >
+                    {accounts.filter((a) => !a.deletedAt).map((a) => (
+                      <option key={a.id} value={a.id}>{a.name} ({formatTRY(a.balance)})</option>
+                    ))}
+                    <option value="borc">Ödenmedi — Müşteriye Borç Yaz (Veresiye)</option>
+                  </select>
+                  <div className="text-[11px] text-slate-500 mt-1">Alış tutarı seçilen kasa/karttan düşer ve ekstresine işlenir.</div>
+                </div>
+              </div>
+
+              {quickCustOpen && (
+                <div className="bg-brand-50 border border-brand-200 rounded-xl p-3 space-y-2">
+                  {quickCustError && (
+                    <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-2 rounded-lg">
+                      ⚠ {quickCustError}
+                    </div>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      disabled={quickCustSaving}
+                      value={quickCustName}
+                      onChange={(e) => setQuickCustName(e.target.value)}
+                      placeholder="Yeni Müşteri Ad Soyad *"
+                      className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
+                    />
+                    <input
+                      disabled={quickCustSaving}
+                      value={quickCustPhone}
+                      onChange={(e) => {
+                        setQuickCustError('');
+                        setQuickCustPhone(formatPhoneTR(e.target.value));
+                      }}
+                      placeholder="0505 712 88 31 *"
+                      maxLength="14"
+                      className="sm:w-40 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
+                    />
+                    <select
+                      disabled={quickCustSaving}
+                      value={quickCustType}
+                      onChange={(e) => setQuickCustType(e.target.value)}
+                      className="sm:w-36 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
+                    >
+                      <option value="Bireysel">Bireysel</option>
+                      <option value="Esnaf / Toptancı">Esnaf / Toptancı</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={quickCustSaving}
+                      onClick={handleQuickCustomerSave}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-70"
+                    >
+                      {quickCustSaving && <Spinner className="w-3.5 h-3.5 text-white" />}
+                      <span>{quickCustSaving ? 'Kontrol ediliyor...' : 'Ekle & Seç'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. CİHAZ TİPİ * (ANDROID / İPHONE AYRIMI) */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-2">
                 Cihaz Tipi <span className="text-rose-500">*</span>
@@ -1016,7 +1165,44 @@
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 ${isPhone ? 'lg:grid-cols-4' : 'lg:grid-cols-2'} gap-3`}>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Seri No {!isPhone && <span className="text-rose-500">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    required={!isPhone}
+                    value={form.serialNo}
+                    onChange={(e) => setForm({ ...form, serialNo: e.target.value, ...(!isPhone ? { stockCodeManual: '' } : {}) })}
+                    placeholder="Cihaz seri numarası"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                  />
+                </div>
+                {isPhone && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">IMEI 1</label>
+                    <input
+                      type="text"
+                      value={form.imei}
+                      onChange={(e) => setForm({ ...form, imei: e.target.value, stockCodeManual: '' })}
+                      placeholder="15 haneli IMEI 1"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+                {isPhone && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">IMEI 2</label>
+                    <input
+                      type="text"
+                      value={form.imei2}
+                      onChange={(e) => setForm({ ...form, imei2: e.target.value })}
+                      placeholder="Çift SIM ise IMEI 2"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-brand-800 mb-1">
                     Stok Kodu <span className="text-rose-500">*</span>
@@ -1026,38 +1212,8 @@
                     required
                     value={form.stockCodeManual !== '' ? form.stockCodeManual : stockCodePreview.code}
                     onChange={(e) => setForm({ ...form, stockCodeManual: e.target.value })}
-                    placeholder="IMEI son 4-5-6 otomatik"
+                    placeholder={isPhone ? 'IMEI son 4-5-6 otomatik' : 'Seri No son 4-5-6 otomatik'}
                     className="w-full px-3 py-2 text-sm font-mono font-bold text-brand-800 bg-white border border-brand-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">IMEI 1</label>
-                  <input
-                    type="text"
-                    value={form.imei}
-                    onChange={(e) => setForm({ ...form, imei: e.target.value, stockCodeManual: '' })}
-                    placeholder="15 haneli IMEI 1"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">IMEI 2</label>
-                  <input
-                    type="text"
-                    value={form.imei2}
-                    onChange={(e) => setForm({ ...form, imei2: e.target.value })}
-                    placeholder="Çift SIM ise IMEI 2"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Seri No</label>
-                  <input
-                    type="text"
-                    value={form.serialNo}
-                    onChange={(e) => setForm({ ...form, serialNo: e.target.value })}
-                    placeholder="Cihaz seri numarası"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1121,52 +1277,24 @@
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Stok Durumu</label>
-                <select
-                  value={form.stockStatus}
-                  onChange={(e) => setForm({ ...form, stockStatus: e.target.value })}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
-                >
-                  <option value="Stokta">Stokta</option>
-                  <option value="Rezerve">Rezerve</option>
-                  <option value="Serviste">Serviste</option>
-                  <option value="Satıldı">Satıldı</option>
-                  <option value="İade">İade</option>
-                </select>
-              </div>
-            </div>
-
-            {/* MÜŞTERİ SEÇİMİ + ALIŞ ÖDEME KAYNAĞI (KASA / KART / BORÇ) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className={`rounded-xl p-3 border ${form.invoiceType === 'MF' ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}`}>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {form.invoiceType === 'MF' ? 'MF — Hangi Müşteriden Alındı? *' : 'Alınan Müşteri / Cari *'}
-                </label>
-                <Select2
-                  required
-                  value={form.purchasedFromId}
-                  onChange={(val) => setForm({ ...form, purchasedFromId: val })}
-                  options={customers.map((c) => ({ value: c.id, label: `${c.name} (${c.type})`, searchKey: `${c.name} ${c.phone} ${c.type}` }))}
-                  placeholder="Müşteri seçiniz..."
-                  searchPlaceholder="Müşteri ara..."
-                />
-              </div>
-
-              <div className="rounded-xl p-3 border bg-brand-50/40 border-brand-200">
-                <label className="block text-xs font-semibold text-brand-900 mb-1">
-                  Alış Ödemesi Hangi Kasa / Karttan Çıktı? *
-                </label>
-                <select
-                  value={form.purchasePaymentAccountId}
-                  onChange={(e) => setForm({ ...form, purchasePaymentAccountId: e.target.value })}
-                  disabled={!!editingDeviceId}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl disabled:bg-slate-100"
-                >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.name} ({formatTRY(a.balance)})</option>
-                  ))}
-                  <option value="borc">Ödenmedi — Müşteriye Borç Yaz (Veresiye)</option>
-                </select>
-                <div className="text-[11px] text-slate-500 mt-1">Alış tutarı seçilen kasa/karttan düşer ve ekstresine işlenir.</div>
+                {form.stockStatus === 'Satıldı' ? (
+                  <input
+                    type="text"
+                    disabled
+                    value="Satıldı (Satış/Değişim ile yönetilir)"
+                    className="w-full px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-300 rounded-xl"
+                  />
+                ) : (
+                  <select
+                    value={form.stockStatus}
+                    onChange={(e) => setForm({ ...form, stockStatus: e.target.value })}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                  >
+                    <option value="Stokta">Stokta</option>
+                    <option value="Rezerve">Rezerve</option>
+                    <option value="Serviste">Serviste</option>
+                  </select>
+                )}
               </div>
             </div>
 

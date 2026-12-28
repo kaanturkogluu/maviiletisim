@@ -1,6 +1,6 @@
 (function () {
   const { useState } = React;
-  const { formatTRY, formatDateTimeTR, formatCurrencyDetail, isInPeriod, getPeriodLabel, getSaleMethodLabel } = window.App.Utils;
+  const { formatTRY, formatDateTimeTR, formatCurrencyDetail, isInPeriod, getPeriodLabel, getSaleMethodLabel, getDaysUntilDueDay } = window.App.Utils;
   const { Icon, PeriodFilter, Modal } = window.App.Components;
 
   function EyeIcon({ open, className = 'w-4 h-4' }) {
@@ -116,8 +116,57 @@
     const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
     const getDevice = (id) => devices.find((d) => d.id === id);
 
+    const dueNotifications = accounts
+      .filter((a) => !a.deletedAt && a.type === 'kredi_karti' && a.dueDay)
+      .map((a) => ({ account: a, due: getDaysUntilDueDay(a.dueDay) }))
+      .filter((x) => x.due && (x.due.daysLeft <= 7 || x.account.balance < 0));
+
     return (
       <div className="space-y-6">
+        {/* KREDİ KARTI EKSTRE / SON ÖDEME BİLDİRİM ŞERİDİ */}
+        {dueNotifications.length > 0 && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-extrabold uppercase text-amber-900 flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
+                <span>Kredi Kartı Ekstre & Son Ödeme Hatırlatıcısı ({dueNotifications.length})</span>
+              </div>
+              <button
+                onClick={() => onNavigateWithFilter('cari', { tab: 'cards' })}
+                className="text-xs font-bold text-amber-900 hover:underline"
+              >
+                Kartlara Git →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {dueNotifications.map(({ account, due }) => {
+                const isUrgent = due.daysLeft <= 5 && account.balance < 0;
+                return (
+                  <div
+                    key={account.id}
+                    onClick={() => onNavigateWithFilter('cari', { tab: 'cards' })}
+                    className={`cursor-pointer rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 text-xs transition ${
+                      isUrgent ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-white border-amber-200 text-slate-800'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-bold">{account.name} <span className="font-normal text-slate-500">({account.bankName})</span></div>
+                      <div className="text-[11px] opacity-80">
+                        Son Ödeme: <strong>{due.targetDateStr}</strong> ({due.daysLeft === 0 ? 'BUGÜN!' : `${due.daysLeft} gün kaldı`})
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className={`font-extrabold text-sm ${account.balance < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                        {account.balance < 0 ? formatTRY(account.balance) : 'Borç Yok'}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* TOP FILTER BAR */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

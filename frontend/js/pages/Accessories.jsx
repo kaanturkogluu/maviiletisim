@@ -3,9 +3,9 @@
   const { formatTRY } = window.App.Utils;
   const { Icon, Spinner, Modal, Select2 } = window.App.Components;
 
-  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, onUpdateStock, onAddAccessory, onSellAccessory }) {
+  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, onUpdateStock, onAddAccessory, onSellAccessory, openSellTrigger = 0 }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
-    const bankAccounts = useMemo(() => accounts.filter((a) => a.type !== 'merkez_kasa'), [accounts]);
+    const bankAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type === 'banka'), [accounts]);
     const [search, setSearch] = useState('');
     const [sellModalOpen, setSellModalOpen] = useState(false);
     const [sellForm, setSellForm] = useState({
@@ -31,6 +31,10 @@
       });
       setSellModalOpen(true);
     };
+
+    React.useEffect(() => {
+      if (openSellTrigger > 0) openSellModal(null);
+    }, [openSellTrigger]);
 
     const handleSellSubmit = (e) => {
       e.preventDefault();

@@ -147,13 +147,9 @@
     if (!open) return null;
     const widthClass = size === 'xl' ? 'max-w-4xl' : size === 'md' ? 'max-w-xl' : 'max-w-2xl';
     return (
-      <div
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-0 sm:p-4"
-        onClick={() => { if (dismissible && onClose) onClose(); }}
-      >
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-0 sm:p-4">
         <div
           className={`modal-select2-root bg-white w-full ${widthClass} rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden`}
-          onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 bg-slate-50/70">
             <div>
@@ -346,7 +342,7 @@
     );
   }
 
-  function Layout({ activePage, onNavigate, counts, children, onQuickSale, onQuickDevice }) {
+  function Layout({ activePage, onNavigate, counts, children, onQuickSale, onQuickDevice, onQuickAccessorySale }) {
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
     const activeNav = NAV_ITEMS.find((n) => n.id === activePage) || NAV_ITEMS[0];
@@ -431,10 +427,10 @@
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={onQuickDevice}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 transition"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-xl border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 transition"
               >
                 <Icon name="plus" className="w-4 h-4" />
                 <span className="hidden sm:inline">Cihaz Ekle</span>
@@ -442,11 +438,22 @@
               </button>
               <button
                 onClick={onQuickSale}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-brand-600 text-white hover:bg-brand-700 shadow-xs transition"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-semibold rounded-xl bg-brand-600 text-white hover:bg-brand-700 shadow-xs transition"
               >
                 <Icon name="cart" className="w-4 h-4" />
-                <span>Yeni Satış</span>
+                <span className="hidden sm:inline">Telefon Satışı</span>
+                <span className="sm:hidden">Satış</span>
               </button>
+              {onQuickAccessorySale && (
+                <button
+                  onClick={onQuickAccessorySale}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition"
+                >
+                  <Icon name="box" className="w-4 h-4" />
+                  <span className="hidden sm:inline">Aksesuar Satışı</span>
+                  <span className="sm:hidden">Aksesuar</span>
+                </button>
+              )}
             </div>
           </header>
 

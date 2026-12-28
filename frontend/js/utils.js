@@ -221,6 +221,28 @@
     ) || null;
   }
 
+  // Calculate days until next monthly credit card due day (1-31)
+  function getDaysUntilDueDay(dueDay) {
+    const dayNum = Number(dueDay);
+    if (!dayNum || dayNum < 1 || dayNum > 31) return null;
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let target = new Date(now.getFullYear(), now.getMonth(), Math.min(dayNum, 28));
+    if (dayNum >= 29) {
+      const lastOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      target = new Date(now.getFullYear(), now.getMonth(), Math.min(dayNum, lastOfMonth));
+    }
+    if (target < todayStart) {
+      const lastOfNext = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
+      target = new Date(now.getFullYear(), now.getMonth() + 1, Math.min(dayNum, lastOfNext));
+    }
+    const diffDays = Math.round((target - todayStart) / (1000 * 60 * 60 * 24));
+    return {
+      daysLeft: diffDays,
+      targetDateStr: target.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    };
+  }
+
   window.App.Utils = {
     CURRENCY_LABELS,
     SALE_METHODS,
@@ -242,6 +264,7 @@
     normalizePhoneDigits,
     formatPhoneTR,
     findCustomerByPhone,
+    getDaysUntilDueDay,
     REF_TODAY_ISO: '2026-12-26',
   };
 })();

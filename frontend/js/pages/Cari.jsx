@@ -1,6 +1,6 @@
 (function () {
   const { useState, useEffect, useMemo } = React;
-  const { formatTRY, formatNumber, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, isInPeriod, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone } = window.App.Utils;
+  const { formatTRY, formatNumber, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, isInPeriod, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone, getDaysUntilDueDay } = window.App.Utils;
   const { Icon, Spinner, Modal, PeriodFilter } = window.App.Components;
 
   const CARD_COLORS = [
@@ -68,6 +68,9 @@
       cardNumber: '',
       defaultEftFee: 0,
       balance: 0,
+      creditLimit: 200000,
+      statementDay: 15,
+      dueDay: 25,
       color: CARD_COLORS[0].cls,
     });
 
@@ -108,7 +111,10 @@
           type: account.type || 'banka',
           cardNumber: (account.cardNumber || '').replace(/[^0-9]/g, '').slice(-4),
           defaultEftFee: account.defaultEftFee || 0,
-          balance: account.balance || 0,
+          balance: account.type === 'kredi_karti' ? Math.abs(account.balance || 0) : (account.balance || 0),
+          creditLimit: account.creditLimit || 200000,
+          statementDay: account.statementDay || 15,
+          dueDay: account.dueDay || 25,
           color: account.color || CARD_COLORS[0].cls,
         });
         setCardModal(true);
@@ -505,7 +511,10 @@
           type: isMerkezEdit ? 'merkez_kasa' : cardForm.type,
           cardNumber: isMerkezEdit ? 'NAKİT KASA' : (cardForm.cardNumber.trim() ? `•••• ${cardForm.cardNumber.trim().slice(-4)}` : '•••• 0000'),
           defaultEftFee: isMerkezEdit ? 0 : (Number(cardForm.defaultEftFee) || 0),
-          balance: Number(cardForm.balance) || 0,
+          balance: cardForm.type === 'kredi_karti' ? -Math.abs(Number(cardForm.balance) || 0) : (Number(cardForm.balance) || 0),
+          creditLimit: cardForm.type === 'kredi_karti' ? (Number(cardForm.creditLimit) || 0) : null,
+          statementDay: cardForm.type === 'kredi_karti' ? (Number(cardForm.statementDay) || 15) : null,
+          dueDay: cardForm.type === 'kredi_karti' ? (Number(cardForm.dueDay) || 25) : null,
           color: cardForm.color,
         });
       } else {
@@ -516,8 +525,11 @@
           type: cardForm.type,
           cardNumber: cardForm.cardNumber.trim() ? `•••• ${cardForm.cardNumber.trim().slice(-4)}` : '•••• 0000',
           defaultEftFee: Number(cardForm.defaultEftFee) || 0,
-          balance: Number(cardForm.balance) || 0,
-          lastMonthBalance: Number(cardForm.balance) || 0,
+          balance: cardForm.type === 'kredi_karti' ? -Math.abs(Number(cardForm.balance) || 0) : (Number(cardForm.balance) || 0),
+          lastMonthBalance: cardForm.type === 'kredi_karti' ? -Math.abs(Number(cardForm.balance) || 0) : (Number(cardForm.balance) || 0),
+          creditLimit: cardForm.type === 'kredi_karti' ? (Number(cardForm.creditLimit) || 0) : null,
+          statementDay: cardForm.type === 'kredi_karti' ? (Number(cardForm.statementDay) || 15) : null,
+          dueDay: cardForm.type === 'kredi_karti' ? (Number(cardForm.dueDay) || 25) : null,
           monthIn: 0,
           monthOut: 0,
           color: cardForm.color,
@@ -533,6 +545,9 @@
         cardNumber: '',
         defaultEftFee: 0,
         balance: 0,
+        creditLimit: 200000,
+        statementDay: 15,
+        dueDay: 25,
         color: CARD_COLORS[0].cls,
       });
       setCardModal(false);
@@ -573,7 +588,22 @@
       return { boughtFromUs, soldToUs };
     }, [selectedCustomer, sales, devices]);
 
-    const totalAllBalances = activeAccounts.reduce((s, a) => s + a.balance, 0);
+    const totalCashAndBankAssets = activeAccounts.filter((a) => a.type !== 'kredi_karti').reduce((s, a) => s + (Number(a.balance) || 0), 0);
+    const totalCreditCardDebt = activeAccounts.filter((a) => a.type === 'kredi_karti' && Number(a.balance) < 0).reduce((s, a) => s + Math.abs(Number(a.balance) || 0), 0);
+    const totalAllBalances = totalCashAndBankAssets - totalCreditCardDebt;
+
+    const openQuickPayCreditCard = (e, ccAcc) => {
+      e.stopPropagation();
+      const source = activeAccounts.find((a) => a.type === 'merkez_kasa') || activeAccounts.find((a) => a.type === 'banka') || activeAccounts[0];
+      setVirmanForm({
+        fromAccountId: source?.id || '',
+        toAccountId: ccAcc.id,
+        amountTL: String(Math.abs(ccAcc.balance || 0)),
+        eftFeeTL: source?.defaultEftFee || 0,
+        note: `${ccAcc.name} kredi kartı ekstre ödemesi`,
+      });
+      setTab('virman');
+    };
 
     return (
       <div className="space-y-4">
@@ -710,22 +740,32 @@
         {/* TAB 2: KASA & BANKA / KREDİ KARTLARI */}
         {tab === 'cards' && (
           <div className="space-y-4">
-            <div className="bg-brand-900 text-white rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-6">
-                <div>
-                  <div className="text-xs text-blue-200 uppercase font-semibold">Toplam Kasa + Banka / Kart Varlığı</div>
-                  <div className="text-3xl font-extrabold mt-1">{formatTRY(totalAllBalances)}</div>
+            <div className="bg-brand-900 text-white rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
+                <div className="bg-white/10 border border-white/15 rounded-xl px-3.5 py-2.5">
+                  <div className="text-[10px] text-blue-200 uppercase font-semibold">Kasa + Banka Varlığı</div>
+                  <div className="text-lg sm:text-xl font-extrabold text-white mt-0.5">{formatTRY(totalCashAndBankAssets)}</div>
                 </div>
-                <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5">
-                  <div className="text-[11px] text-amber-200 uppercase font-semibold">Giden Toplam EFT Ücretleri</div>
-                  <div className="text-xl font-extrabold text-amber-300 mt-0.5">-{formatFeeTL(grandTotalEftFees)}</div>
+                <div className="bg-rose-500/20 border border-rose-400/30 rounded-xl px-3.5 py-2.5">
+                  <div className="text-[10px] text-rose-200 uppercase font-semibold">Kredi Kartı Borcu</div>
+                  <div className="text-lg sm:text-xl font-extrabold text-rose-300 mt-0.5">
+                    {totalCreditCardDebt > 0 ? `-${formatTRY(totalCreditCardDebt)}` : '0 ₺'}
+                  </div>
+                </div>
+                <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-xl px-3.5 py-2.5">
+                  <div className="text-[10px] text-emerald-200 uppercase font-semibold">Net Durum</div>
+                  <div className="text-lg sm:text-xl font-extrabold text-emerald-300 mt-0.5">{formatTRY(totalAllBalances)}</div>
+                </div>
+                <div className="bg-amber-500/20 border border-amber-400/30 rounded-xl px-3.5 py-2.5">
+                  <div className="text-[10px] text-amber-200 uppercase font-semibold">Giden Toplam EFT</div>
+                  <div className="text-lg sm:text-xl font-extrabold text-amber-300 mt-0.5">-{formatFeeTL(grandTotalEftFees)}</div>
                 </div>
               </div>
               <button
                 onClick={() => setTab('virman')}
-                className="px-4 py-2.5 text-xs font-bold rounded-xl bg-white text-brand-900 hover:bg-blue-50 self-start sm:self-auto"
+                className="px-4 py-2.5 text-xs font-bold rounded-xl bg-white text-brand-900 hover:bg-blue-50 self-start lg:self-auto shrink-0"
               >
-                Kartlar Arası Virman Yap →
+                Virman / Ekstre Öde →
               </button>
             </div>
 
@@ -775,12 +815,49 @@
                           </span>
                         )}
                       </div>
-                      <div className="flex items-end justify-between mt-4">
-                        <div className="text-2xl font-extrabold">{formatTRY(acc.balance)}</div>
-                        <span className="text-[11px] font-bold bg-white/20 group-hover:bg-white/30 px-2.5 py-1 rounded-lg transition">
-                          Ekstreyi Gör →
-                        </span>
+                      <div className="flex items-end justify-between mt-4 gap-2">
+                        <div>
+                          {acc.type === 'kredi_karti' && (
+                            <div className="text-[10px] uppercase font-bold opacity-80">
+                              {acc.balance < 0 ? 'Güncel Kredi Kartı Borcu' : 'Kart Bakiyesi'}
+                            </div>
+                          )}
+                          <div className="text-2xl font-extrabold">{formatTRY(acc.balance)}</div>
+                          {acc.type === 'kredi_karti' && acc.creditLimit > 0 && (
+                            <div className="text-[11px] opacity-90 mt-0.5">
+                              Kalan Limit: <strong>{formatTRY(Math.max(0, acc.creditLimit + Math.min(0, acc.balance)))}</strong> / {formatTRY(acc.creditLimit)}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                          {acc.type === 'kredi_karti' && acc.balance < 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => openQuickPayCreditCard(e, acc)}
+                              className="text-[11px] font-bold bg-amber-400 text-slate-900 hover:bg-amber-300 px-2.5 py-1 rounded-lg shadow-xs transition"
+                            >
+                              Ekstre Öde
+                            </button>
+                          )}
+                          <span className="text-[11px] font-bold bg-white/20 group-hover:bg-white/30 px-2.5 py-1 rounded-lg transition">
+                            Ekstreyi Gör →
+                          </span>
+                        </div>
                       </div>
+                      {acc.type === 'kredi_karti' && acc.dueDay && (() => {
+                        const dueInfo = getDaysUntilDueDay(acc.dueDay);
+                        const urgent = acc.balance < 0 && dueInfo && dueInfo.daysLeft <= 5;
+                        return (
+                          <div className={`mt-3 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-between ${urgent ? 'bg-rose-600/90 text-white' : 'bg-black/20 text-white/95'}`}>
+                            <span>Kesim: Ayın {acc.statementDay || '-'}’i • Son Ödeme: Ayın {acc.dueDay}’i</span>
+                            {dueInfo && (
+                              <span className="font-extrabold">
+                                {dueInfo.daysLeft === 0 ? 'BUGÜN!' : `${dueInfo.daysLeft} gün`}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center bg-slate-50 text-xs">
                       <div>
@@ -945,7 +1022,7 @@
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {accounts.map((a) => {
+                    {activeAccounts.map((a) => {
                       const diff = a.balance - a.lastMonthBalance;
                       const pct = a.lastMonthBalance > 0 ? Math.round((diff / a.lastMonthBalance) * 100) : 0;
                       return (
@@ -1058,7 +1135,7 @@
                     onChange={(e) => setExpenseForm({ ...expenseForm, accountId: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
                   >
-                    {accounts.map((a) => (
+                    {activeAccounts.map((a) => (
                       <option key={a.id} value={a.id}>{a.name} ({formatTRY(a.balance)})</option>
                     ))}
                   </select>
@@ -1607,7 +1684,9 @@
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Başlangıç Bakiyesi (₺)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {cardForm.type === 'kredi_karti' ? 'Mevcut Borç (₺) (Otomatik - yazılır)' : 'Başlangıç Bakiyesi (₺)'}
+                </label>
                 <input
                   type="number"
                   value={cardForm.balance}
@@ -1628,6 +1707,52 @@
                 />
               </div>
             </div>
+
+            {/* KREDİ KARTI ÖZEL ALANLARI: LİMİT + HESAP KESİM + SON ÖDEME GÜNÜ */}
+            {cardForm.type === 'kredi_karti' && (
+              <div className="bg-indigo-50/60 border border-indigo-200 rounded-xl p-3.5 space-y-2.5">
+                <div className="text-xs font-bold uppercase text-indigo-900">Kredi Kartı Limit & Ekstre Bildirim Tarihleri</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Kart Limiti (₺)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={cardForm.creditLimit}
+                      onChange={(e) => setCardForm({ ...cardForm, creditLimit: e.target.value })}
+                      placeholder="Örn: 200000"
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Hesap Kesim Günü (1-31)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="31"
+                      value={cardForm.statementDay}
+                      onChange={(e) => setCardForm({ ...cardForm, statementDay: e.target.value })}
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-indigo-900 mb-1">Son Ödeme Günü (1-31) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="31"
+                      required
+                      value={cardForm.dueDay}
+                      onChange={(e) => setCardForm({ ...cardForm, dueDay: e.target.value })}
+                      className="w-full px-3 py-2 text-sm bg-white border border-indigo-300 rounded-xl"
+                    />
+                  </div>
+                </div>
+                <div className="text-[11px] text-indigo-800">
+                  Kredi kartından yapılan harcamalar <strong>eksi (-) borç</strong> olarak yazılır; son ödeme gününe 5 gün kala Anasayfa ve üst barda otomatik bildirim çıkar.
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-slate-500 font-medium">Hızlı EFT ücreti:</span>
