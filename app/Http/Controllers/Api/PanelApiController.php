@@ -92,6 +92,7 @@ class PanelApiController extends Controller
             ? (json_decode($settings['catalog'], true) ?: $this->defaultCatalog())
             : $this->defaultCatalog();
         $securityPin = $settings['securityPin'] ?? '1234';
+        $backupEmail = $settings['backupEmail'] ?? env('BACKUP_MAIL_TO', '');
 
         $customers = DB::table('customers')->whereNull('deleted_at')->orderByDesc('created_at')->get()->map(fn ($r) => [
             'id' => $r->id,
@@ -283,6 +284,7 @@ class PanelApiController extends Controller
             'debtPayments' => $debtPayments,
             'logs' => $logs,
             'securityPin' => $securityPin,
+            'backupEmail' => $backupEmail,
         ]);
     }
 
@@ -305,6 +307,15 @@ class PanelApiController extends Controller
                 DB::table('app_settings')->upsert([
                     'key' => 'securityPin',
                     'value' => (string) $payload['securityPin'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], ['key'], ['value', 'updated_at']);
+            }
+
+            if (array_key_exists('backupEmail', $payload)) {
+                DB::table('app_settings')->upsert([
+                    'key' => 'backupEmail',
+                    'value' => trim((string) $payload['backupEmail']),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ], ['key'], ['value', 'updated_at']);
@@ -549,6 +560,31 @@ class PanelApiController extends Controller
         });
 
         return response()->json(['ok' => true]);
+    }
+
+    public function sendBackupMail(Request $request): JsonResponse
+    {
+        $email = trim((string) $request->input('email', ''));
+        if ($email !== '') {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                return response()->json(['ok' => false, 'message' => 'Geçerli bir e-posta adresi girin.'], 422);
+            }
+            DB::table('app_settings')->upsert([
+                'key' => 'backupEmail',
+                'value' => $email,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ], ['key'], ['value', 'updated_at']);
+        }
+
+        $exitCode = \Illuminate\Support\Facades\Artisan::call('backup:send-daily', $email !== '' ? ['--email' => $email] : []);
+        $output = trim(\Illuminate\Support\Facades\Artisan::output());
+
+        if ($exitCode !== 0) {
+            return response()->json(['ok' => false, 'message' => $output ?: 'Yedek maili gönderilemedi.'], 422);
+        }
+
+        return response()->json(['ok' => true, 'message' => $output ?: 'Yedek maili gönderildi.']);
     }
 
     private function syncTable(string $table, array $items, callable $mapper, array $updateCols): void

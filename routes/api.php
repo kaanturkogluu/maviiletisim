@@ -9,5 +9,6 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/bootstrap', [PanelApiController::class, 'bootstrap']);
     Route::post('/sync', [PanelApiController::class, 'sync']);
     Route::post('/backup/reset', [PanelApiController::class, 'reset']);
+    Route::post('/backup/send-mail', [PanelApiController::class, 'sendBackupMail']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
 });

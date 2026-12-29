@@ -28,6 +28,20 @@ Route::middleware('auth')->group(function () {
         ]);
     });
 
+    Route::get('/dist/{path}', function (string $path) {
+        $baseDir = realpath(base_path('frontend/dist'));
+        $target = realpath($baseDir . DIRECTORY_SEPARATOR . $path);
+
+        if (!$baseDir || !$target || !str_starts_with($target, $baseDir) || !is_file($target)) {
+            abort(404);
+        }
+
+        return response()->file($target, [
+            'Content-Type' => 'application/javascript; charset=UTF-8',
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]);
+    })->where('path', '.*');
+
     Route::get('/js/{path}', function (string $path) {
         $baseDir = realpath(base_path('frontend/js'));
         $target = realpath($baseDir . DIRECTORY_SEPARATOR . $path);

@@ -154,11 +154,42 @@
     );
   }
 
-  function SettingsPage({ onExportBackup, onImportBackup, onResetAllData, securityPin = '1234', onChangeSecurityPin }) {
+  function SettingsPage({ onExportBackup, onImportBackup, onResetAllData, securityPin = '1234', onChangeSecurityPin, backupEmail = '', onChangeBackupEmail }) {
     const [shopName, setShopName] = useState('Mavi İletişim');
     const [phone, setPhone] = useState('0532 000 00 00');
     const [address, setAddress] = useState('Merkez Şube — İstanbul');
     const [pinVal, setPinVal] = useState(securityPin);
+    const [backupMailVal, setBackupMailVal] = useState(backupEmail);
+    const [backupSending, setBackupSending] = useState(false);
+    const [backupMailMsg, setBackupMailMsg] = useState(null);
+
+    useEffect(() => { setBackupMailVal(backupEmail || ''); }, [backupEmail]);
+
+    const handleSendTestBackupMail = async () => {
+      if (!backupMailVal.trim()) {
+        setBackupMailMsg({ ok: false, text: 'Lütfen önce geçerli bir e-posta adresi yazın.' });
+        return;
+      }
+      setBackupSending(true);
+      setBackupMailMsg(null);
+      try {
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/api/backup/send-mail', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+          body: JSON.stringify({ email: backupMailVal.trim() }),
+        });
+        const data = await res.json();
+        if (onChangeBackupEmail && backupMailVal.trim() !== backupEmail) {
+          onChangeBackupEmail(backupMailVal.trim());
+        }
+        setBackupMailMsg({ ok: res.ok && data.ok, text: data.message || (res.ok ? 'Yedek maili gönderildi.' : 'Gönderilemedi.') });
+      } catch (err) {
+        setBackupMailMsg({ ok: false, text: 'Sunucu bağlantı hatası.' });
+      }
+      setBackupSending(false);
+    };
     const [saved, setSaved] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
     const [importStatus, setImportStatus] = useState(null);
@@ -221,6 +252,9 @@
       e.preventDefault();
       if (onChangeSecurityPin && pinVal.trim() && pinVal.trim() !== securityPin) {
         onChangeSecurityPin(pinVal.trim());
+      }
+      if (onChangeBackupEmail && backupMailVal.trim() !== (backupEmail || '')) {
+        onChangeBackupEmail(backupMailVal.trim());
       }
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -321,6 +355,48 @@
               </button>
             </div>
           </form>
+        </div>
+
+        {/* GÜNLÜK OTOMATİK JSON YEDEK MAİLİ (SAAT 20:00 CRON) */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Günlük Otomatik JSON Yedek Maili (Her Gün 20:00)</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Sistem her gün saat <strong>20:00</strong>'de (Türkiye saati) MySQL veritabanının tam JSON yedeğini oluşturup aşağıdaki e-posta adresine otomatik gönderir ve son 30 günü sunucuda saklar.
+            </p>
+          </div>
+          {backupMailMsg && (
+            <div className={`rounded-xl p-3 text-xs font-semibold border ${backupMailMsg.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+              {backupMailMsg.ok ? '✓ ' : '⚠ '}{backupMailMsg.text}
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+            <div className="flex-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Yedek Gönderilecek E-posta Adresi</label>
+              <input
+                type="email"
+                value={backupMailVal}
+                onChange={(e) => setBackupMailVal(e.target.value)}
+                placeholder="ornek@maviiletisim.com"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => onChangeBackupEmail && onChangeBackupEmail(backupMailVal.trim())}
+              className="px-4 py-2 text-xs font-bold rounded-xl border border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"
+            >
+              Adresi Kaydet
+            </button>
+            <button
+              type="button"
+              disabled={backupSending}
+              onClick={handleSendTestBackupMail}
+              className="px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {backupSending ? 'Gönderiliyor...' : 'Şimdi Test Yedeği Gönder'}
+            </button>
+          </div>
         </div>
 
         {/* PANEL GİRİŞ ŞİFRESİ DEĞİŞTİRME */}

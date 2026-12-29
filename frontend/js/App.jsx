@@ -36,6 +36,7 @@
     const [debtPayments, setDebtPayments] = useState(saved?.debtPayments || []);
     const [logs, setLogs] = useState(saved?.logs || MockData.initialLogs);
     const [securityPin, setSecurityPin] = useState(saved?.securityPin || '1234');
+    const [backupEmail, setBackupEmail] = useState(saved?.backupEmail || '');
 
     // Laravel + MySQL API state
     const [apiMode, setApiMode] = useState('loading'); // loading | mysql | offline
@@ -96,6 +97,7 @@
           if (Array.isArray(data.debtPayments)) setDebtPayments(data.debtPayments);
           if (Array.isArray(data.logs)) setLogs(data.logs);
           if (data.securityPin) setSecurityPin(data.securityPin);
+          if (typeof data.backupEmail === 'string') setBackupEmail(data.backupEmail);
           setApiMode('mysql');
           setSyncStatus('saved');
         })
@@ -108,7 +110,7 @@
 
     // 2. Persist to localStorage (cache/offline) + debounced sync to Laravel MySQL (/api/sync)
     useEffect(() => {
-      const snapshot = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin };
+      const snapshot = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
       } catch (e) {}
@@ -145,7 +147,7 @@
       }, 250);
 
       return () => clearTimeout(timer);
-    }, [apiMode, catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin]);
+    }, [apiMode, catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail]);
 
     const handleResetAllData = () => {
       try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
@@ -1598,6 +1600,12 @@
               setSecurityPin(newPin);
               addLog('Ayarlar', 'İşlem Şifresi Değiştirildi', 'Kart düzenleme/silme güvenlik şifresi güncellendi.', { type: 'update' });
               showToast('Güvenlik şifresi güncellendi.');
+            }}
+            backupEmail={backupEmail}
+            onChangeBackupEmail={(newMail) => {
+              setBackupEmail(newMail);
+              addLog('Ayarlar', 'Günlük Yedek Maili Güncellendi', `Saat 20:00 otomatik yedek adresi: ${newMail || '(Temizlendi)'}`, { type: 'update' });
+              showToast('Günlük yedek e-posta adresi kaydedildi.');
             }}
           />
         )}
