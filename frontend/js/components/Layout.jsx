@@ -609,6 +609,75 @@
     );
   }
 
+  function Pagination({ totalItems, page, pageSize, onPageChange, onPageSizeChange }) {
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const startIdx = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+    const endIdx = Math.min(totalItems, safePage * pageSize);
+
+    if (totalItems === 0) return null;
+
+    return (
+      <div className="px-4 py-3 bg-slate-50/80 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-slate-600">
+          <span>
+            Toplam <strong>{totalItems.toLocaleString('tr-TR')}</strong> kayıttan{' '}
+            <strong>{startIdx.toLocaleString('tr-TR')}–{endIdx.toLocaleString('tr-TR')}</strong> arası gösteriliyor
+          </span>
+          {onPageSizeChange && (
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="px-2 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-700"
+            >
+              {[25, 50, 100].map((sz) => (
+                <option key={sz} value={sz}>{sz} / sayfa</option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 self-end sm:self-auto">
+          <button
+            type="button"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(1)}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            «
+          </button>
+          <button
+            type="button"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(safePage - 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Önceki
+          </button>
+          <span className="px-3 py-1.5 rounded-lg bg-brand-600 text-white font-bold">
+            {safePage} / {totalPages}
+          </span>
+          <button
+            type="button"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(safePage + 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Sonraki
+          </button>
+          <button
+            type="button"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(totalPages)}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            »
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   window.App.Components = {
     NAV_ITEMS,
     Icon,
@@ -616,6 +685,7 @@
     LoadingBanner,
     Modal,
     ConfirmModal,
+    Pagination,
     Select2,
     PeriodFilter,
     CurrencyAmountInput,

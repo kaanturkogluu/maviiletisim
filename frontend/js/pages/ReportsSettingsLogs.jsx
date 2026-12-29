@@ -1,7 +1,7 @@
 (function () {
   const { useState, useMemo, useEffect } = React;
   const { formatTRY, formatNumber, formatDateTimeTR, isInPeriod, SALE_METHODS } = window.App.Utils;
-  const { PeriodFilter } = window.App.Components;
+  const { PeriodFilter, Pagination } = window.App.Components;
 
   function ReportsPage({ sales, devices, accounts, expenses = [], virmans = [], returns = [], accessorySales = [], initialFilter }) {
     const [period, setPeriod] = useState(initialFilter?.period || 'monthly');
@@ -460,6 +460,10 @@
     const [period, setPeriod] = useState('all');
     const [moduleFilter, setModuleFilter] = useState('all');
     const [search, setSearch] = useState('');
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25);
+
+    useEffect(() => { setPage(1); }, [period, moduleFilter, search]);
 
     const modules = ['all', ...Array.from(new Set(logs.map((l) => l.module)))];
     const filtered = logs.filter((l) => {
@@ -515,7 +519,7 @@
 
         {/* DETAILED AUDIT LOG TIMELINE */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
-          {filtered.map((l) => (
+          {filtered.slice((page - 1) * pageSize, page * pageSize).map((l) => (
             <div key={l.id} className="p-4 sm:px-5 hover:bg-slate-50/70 transition space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                 <div className="space-y-1">
@@ -558,6 +562,13 @@
           {filtered.length === 0 && (
             <div className="p-10 text-center text-sm text-slate-400">Seçili filtrede işlem geçmişi bulunamadı.</div>
           )}
+          <Pagination
+            totalItems={filtered.length}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => { setPageSize(sz); setPage(1); }}
+          />
         </div>
       </div>
     );

@@ -17,7 +17,7 @@
     DEVICE_REGIONS,
     DEVICE_INVOICE_TYPES,
   } = window.App.Utils;
-  const { Icon, Spinner, Modal, Select2, CurrencyAmountInput } = window.App.Components;
+  const { Icon, Spinner, Modal, Pagination, Select2, CurrencyAmountInput } = window.App.Components;
 
   function getNowDateTimeLocal() {
     const now = new Date();
@@ -53,6 +53,8 @@
     const [statusFilter, setStatusFilter] = useState(initialFilter?.status || 'all');
     const [regionFilter, setRegionFilter] = useState('all');
     const [invoiceFilter, setInvoiceFilter] = useState('all');
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25);
     const [detailDevice, setDetailDevice] = useState(null);
     const [addOpen, setAddOpen] = useState(false);
     const [editingDeviceId, setEditingDeviceId] = useState(null);
@@ -97,6 +99,10 @@
         setQuickCustOpen(false);
       }, 450);
     };
+
+    useEffect(() => {
+      setPage(1);
+    }, [search, platformFilter, statusFilter, regionFilter, invoiceFilter, category]);
 
     useEffect(() => {
       if (initialFilter?.status) setStatusFilter(initialFilter.status);
@@ -513,7 +519,7 @@
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((d) => {
+                {filtered.slice((page - 1) * pageSize, page * pageSize).map((d) => {
                   const warranty = d.platform === 'iPhone' ? calcRemainingWarranty(d.warrantyEnd) : null;
                   return (
                     <tr
@@ -632,11 +638,18 @@
               </tfoot>
             </table>
           </div>
+          <Pagination
+            totalItems={filtered.length}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => { setPageSize(sz); setPage(1); }}
+          />
         </div>
 
         {/* MOBILE CARD LIST + BOTTOM TOTAL VALUE CARD */}
         <div className="md:hidden space-y-3">
-          {filtered.map((d) => {
+          {filtered.slice((page - 1) * pageSize, page * pageSize).map((d) => {
             const warranty = d.platform === 'iPhone' ? calcRemainingWarranty(d.warrantyEnd) : null;
             return (
               <div

@@ -18,7 +18,7 @@
     normalizeTcNo,
     findCustomerByPhone,
   } = window.App.Utils;
-  const { Icon, Spinner, LoadingBanner, Modal, Select2, PeriodFilter, CurrencyAmountInput } = window.App.Components;
+  const { Icon, Spinner, LoadingBanner, Modal, Pagination, Select2, PeriodFilter, CurrencyAmountInput } = window.App.Components;
 
   function createEmptyTradeIn(catalog) {
     return {
@@ -78,6 +78,8 @@
     const [period, setPeriod] = useState(initialFilter?.period || 'monthly');
     const [typeFilter, setTypeFilter] = useState('all'); // all | device | accessory
     const [methodFilter, setMethodFilter] = useState('all');
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25);
     const [modalOpen, setModalOpen] = useState(false);
     const [editingSaleId, setEditingSaleId] = useState(null);
     const [detailSale, setDetailSale] = useState(null);
@@ -120,6 +122,10 @@
     const [cardItems, setCardItems] = useState([]); // dynamic list of bank/POS card items
     const [giftItems, setGiftItems] = useState([]); // dynamic list of gift accessories (deducted from stock & kasa!)
     const [note, setNote] = useState('');
+
+    useEffect(() => {
+      setPage(1);
+    }, [period, typeFilter, methodFilter]);
 
     useEffect(() => {
       if (initialFilter?.period) setPeriod(initialFilter.period);
@@ -625,7 +631,7 @@
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {combinedSalesRows.map((row) => {
+                {combinedSalesRows.slice((page - 1) * pageSize, page * pageSize).map((row) => {
                   if (row.kind === 'accessory') {
                     const as = row.data;
                     const profit = (Number(as.totalSaleTL) || 0) - (Number(as.totalCostTL) || 0);
@@ -719,6 +725,13 @@
               </tbody>
             </table>
           </div>
+          <Pagination
+            totalItems={combinedSalesRows.length}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => { setPageSize(sz); setPage(1); }}
+          />
         </div>
 
         {/* AKSESUAR SATIŞI DETAY MODAL */}

@@ -10,7 +10,7 @@
     getBatteryBadgeClass,
     getStatusBadgeClass,
   } = window.App.Utils;
-  const { Icon, Spinner, LoadingBanner, Modal, Select2, CurrencyAmountInput } = window.App.Components;
+  const { Icon, Spinner, LoadingBanner, Modal, Pagination, Select2, CurrencyAmountInput } = window.App.Components;
 
   function createEmptyCashOut(defaultTL = 0) {
     return {
@@ -50,6 +50,8 @@
   function ReturnsPage({ returns, devices, sales = [], customers, accounts = [], onAddReturn, onReturnToStock }) {
     const [open, setOpen] = useState(false);
     const [detailReturn, setDetailReturn] = useState(null);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25);
 
     const [stockQuery, setStockQuery] = useState('');
     const [searching, setSearching] = useState(false);
@@ -355,7 +357,7 @@
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {returns.map((r) => {
+                {returns.slice((page - 1) * pageSize, page * pageSize).map((r) => {
                   const dev = getDevice(r.deviceId);
                   const st = r.settlement;
                   return (
@@ -433,6 +435,13 @@
               </tbody>
             </table>
           </div>
+          <Pagination
+            totalItems={returns.length}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => { setPageSize(sz); setPage(1); }}
+          />
         </div>
 
         {/* GERİ ALIM DETAY MODAL (DOUBLE CLICK) */}

@@ -1,14 +1,20 @@
 (function () {
   const { useState, useMemo } = React;
   const { formatTRY, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, formatPhoneTR, normalizePhoneDigits, normalizeTcNo, findCustomerByPhone } = window.App.Utils;
-  const { Icon, Spinner, Modal } = window.App.Components;
+  const { Icon, Spinner, Modal, Pagination } = window.App.Components;
 
   function CustomersPage({ customers, devices, sales, returns, debtPayments = [], accounts = [], onAddCustomer, onEditCustomer, onPayCustomerDebt }) {
     const [search, setSearch] = useState('');
     const [searchLoading, setSearchLoading] = useState(false);
     const [typeFilter, setTypeFilter] = useState('all'); // all | Bireysel | Esnaf / Toptancı
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(25);
     const [payDebtCustomer, setPayDebtCustomer] = useState(null);
     const [debtPayForm, setDebtPayForm] = useState({ accountId: accounts[0]?.id || 'acc-merkez', amountTL: '', note: '' });
+
+    React.useEffect(() => {
+      setPage(1);
+    }, [search, typeFilter]);
 
     React.useEffect(() => {
       if (!search.trim()) { setSearchLoading(false); return; }
@@ -256,7 +262,7 @@
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((c) => (
+                {filtered.slice((page - 1) * pageSize, page * pageSize).map((c) => (
                   <tr
                     key={c.id}
                     onDoubleClick={() => setSelectedCustomer(c)}
@@ -329,11 +335,18 @@
               </tbody>
             </table>
           </div>
+          <Pagination
+            totalItems={filtered.length}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => { setPageSize(sz); setPage(1); }}
+          />
         </div>
 
         {/* MOBILE CARDS */}
         <div className="md:hidden space-y-3">
-          {filtered.map((c) => (
+          {filtered.slice((page - 1) * pageSize, page * pageSize).map((c) => (
             <div
               key={c.id}
               onClick={() => setSelectedCustomer(c)}
