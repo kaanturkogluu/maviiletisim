@@ -928,22 +928,37 @@
                   />
                 </div>
 
-                <div className="rounded-xl p-3 border bg-brand-50/40 border-brand-200">
-                  <label className="block text-xs font-semibold text-brand-900 mb-1">
-                    Alış Ödemesi Hangi Kasa / Karttan Çıktı? *
-                  </label>
+                <div className="rounded-xl p-3 border bg-rose-50/50 border-rose-200">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                    <label className="text-xs font-bold text-rose-900">
+                      Müşteriye Ödeme Hangi Hesaptan ÇIKACAK? *
+                    </label>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      form.purchasePaymentAccountId === 'borc'
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                        : 'bg-rose-100 text-rose-700 border border-rose-300'
+                    }`}>
+                      {form.purchasePaymentAccountId === 'borc' ? '⏳ BORÇ YAZILIR' : '↓ PARA ÇIKIŞI (-)'}
+                    </span>
+                  </div>
                   <select
                     value={form.purchasePaymentAccountId}
                     onChange={(e) => setForm({ ...form, purchasePaymentAccountId: e.target.value })}
                     disabled={!!editingDeviceId}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl disabled:bg-slate-100"
+                    className="w-full px-3 py-2 text-sm bg-white border border-rose-200 rounded-xl disabled:bg-slate-100"
                   >
                     {accounts.filter((a) => !a.deletedAt).map((a) => (
-                      <option key={a.id} value={a.id}>{a.name} ({formatTRY(a.balance)})</option>
+                      <option key={a.id} value={a.id}>
+                        ↓ {a.name} — Para Çıkışı (Bakiye: {formatTRY(a.balance)})
+                      </option>
                     ))}
-                    <option value="borc">Ödenmedi — Müşteriye Borç Yaz (Veresiye)</option>
+                    <option value="borc">⏳ Ödenmedi — Müşteriye Borç Yaz (Kasadan Para Çıkmaz)</option>
                   </select>
-                  <div className="text-[11px] text-slate-500 mt-1">Alış tutarı seçilen kasa/karttan düşer ve ekstresine işlenir.</div>
+                  <div className="text-[11px] font-medium mt-1.5 text-rose-800">
+                    {form.purchasePaymentAccountId === 'borc'
+                      ? '⏳ Kasadan veya karttan para çıkmaz; alış tutarı müşteriye borcumuz olarak işlenir.'
+                      : '↓ Müşteriden cihaz aldığımız için alış tutarı seçtiğiniz bu hesaptan DÜŞÜLECEK (eksi olarak işlenir).'}
+                  </div>
                 </div>
               </div>
 

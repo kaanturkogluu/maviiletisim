@@ -700,39 +700,44 @@
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Ödeme Yöntemi *</label>
+            <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-emerald-900">Satış Tutarı Hangi Hesaba GİRECEK? *</label>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  ↑ PARA GİRİŞİ (+)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setSellForm({ ...sellForm, paymentMethod: 'nakit' })}
                     className={`py-2 text-xs font-bold rounded-xl border ${sellForm.paymentMethod === 'nakit' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}
                   >
-                    Nakit (Merkez Kasa)
+                    ↑ Nakit (Merkez Kasa)
                   </button>
                   <button
                     type="button"
                     onClick={() => setSellForm({ ...sellForm, paymentMethod: 'kart' })}
                     className={`py-2 text-xs font-bold rounded-xl border ${sellForm.paymentMethod === 'kart' ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-600 border-slate-200'}`}
                   >
-                    Kart / POS
+                    ↑ Kart / POS
                   </button>
                 </div>
-              </div>
-              {sellForm.paymentMethod === 'kart' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Banka / POS Kartı *</label>
+                {sellForm.paymentMethod === 'kart' && (
                   <Select2
                     required
                     value={sellForm.accountId}
                     onChange={(val) => setSellForm({ ...sellForm, accountId: val })}
-                    options={bankAccounts.map((a) => ({ value: a.id, label: `${a.name} (${a.cardNumber})`, searchKey: `${a.name} ${a.bankName}` }))}
-                    placeholder="Kart seçin..."
+                    options={bankAccounts.map((a) => ({ value: a.id, label: `↑ ${a.name} (${a.cardNumber})`, searchKey: `${a.name} ${a.bankName}` }))}
+                    placeholder="Paranın gireceği Banka / POS..."
                     searchPlaceholder="Banka ara..."
                   />
-                </div>
-              )}
+                )}
+              </div>
+              <div className="text-[11px] text-emerald-800 font-medium">
+                ↑ Aksesuar satış tutarı seçili hesaba ARTI (+) olarak eklenecek.
+              </div>
             </div>
 
             <div>

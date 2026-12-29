@@ -770,7 +770,7 @@
                   {cashItems.map((ci, idx) => (
                     <CurrencyAmountInput
                       key={ci.uid}
-                      label={`${idx + 1}. Nakit / Döviz / Altın Çıkışı (Merkez Kasa)`}
+                      label={`↓ ${idx + 1}. Nakit / Döviz — Merkez Kasadan ÇIKACAK (-)`}
                       currency={ci.currency}
                       qty={ci.qty}
                       rate={ci.rate}
@@ -784,9 +784,14 @@
 
                   {/* Banka / Kart İade Kalemleri */}
                   {cardItems.map((card, idx) => (
-                    <div key={card.uid} className="bg-brand-50/50 border border-brand-200 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-brand-900">{idx + 1}. Banka / Kart İade Çıkışı</span>
+                    <div key={card.uid} className="bg-rose-50/50 border border-rose-200 rounded-xl p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-rose-900">{idx + 1}. Banka / Kart — Hangi Hesaptan ÇIKACAK?</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-300">
+                            ↓ PARA ÇIKIŞI (-)
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setCardItems((prev) => prev.filter((x) => x.uid !== card.uid))}
@@ -802,10 +807,10 @@
                             onChange={(val) => setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, accountId: val } : x)))}
                             options={activeCards.map((a) => ({
                               value: a.id,
-                              label: `${a.name} (${a.cardNumber}) • Bakiye: ${formatTRY(a.balance)}`,
+                              label: `↓ ${a.name} (${a.cardNumber}) • Bakiye: ${formatTRY(a.balance)}`,
                               searchKey: `${a.name} ${a.bankName} ${a.cardNumber}`,
                             }))}
-                            placeholder="Banka / Kart seçiniz..."
+                            placeholder="Paranın çıkacağı Banka / Kartı seçiniz..."
                             searchPlaceholder="Banka veya kart ara..."
                           />
                         </div>
@@ -815,10 +820,13 @@
                             min="1"
                             value={card.amountTL}
                             onChange={(e) => setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, amountTL: e.target.value } : x)))}
-                            placeholder="Tutar (₺)"
+                            placeholder="Çıkacak Tutar (₺)"
                             className="w-full px-3 py-2 text-sm font-bold bg-white border border-slate-300 rounded-xl"
                           />
                         </div>
+                      </div>
+                      <div className="text-[11px] text-rose-800 font-medium">
+                        ↓ Müşteriye ödeme yaptığımız için bu tutar seçili kart bakiyesinden DÜŞÜLECEK.
                       </div>
                     </div>
                   ))}
@@ -900,9 +908,14 @@
                   {exchangeDevices.length > 0 && (
                     <div className="border-t border-slate-200 pt-3 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-emerald-800">
-                          Verilen cihaz daha pahalıysa müşteriden alınan fark (opsiyonel):
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-emerald-800">
+                            Verilen cihaz daha pahalıysa müşteriden alınan fark:
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            ↑ PARA GİRİŞİ (+)
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setIncomingDiffItems((prev) => [...prev, createEmptyDiffIn(activeBankPosCards[0]?.id || '')])}

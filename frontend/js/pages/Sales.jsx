@@ -1205,7 +1205,7 @@
                   return (
                     <CurrencyAmountInput
                       key={ci.uid}
-                      label={`${idx + 1}. Nakit / Döviz / Altın Tahsilatı *`}
+                      label={`${idx + 1}. Nakit / Döviz Tahsilatı — Merkez Kasaya GİRECEK (+) *`}
                       currency={ci.currency}
                       qty={ci.qty}
                       rate={ci.rate}
@@ -1224,9 +1224,14 @@
                 {cardItems.map((card, idx) => {
                   const cardInvalid = !card.accountId || !(Number(card.amountTL) > 0);
                   return (
-                  <div key={card.uid} className={`rounded-xl p-3.5 space-y-2 border ${cardInvalid ? 'bg-rose-50/40 border-rose-300' : 'bg-brand-50/40 border-brand-200'}`}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-brand-900">{idx + 1}. Kart / POS Tahsilatı *</span>
+                  <div key={card.uid} className={`rounded-xl p-3.5 space-y-2 border ${cardInvalid ? 'bg-rose-50/40 border-rose-300' : 'bg-emerald-50/50 border-emerald-200'}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-emerald-900">{idx + 1}. Kart / POS — Para Hangi Hesaba GİRECEK? *</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          ↑ PARA GİRİŞİ (+)
+                        </span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setCardItems((prev) => prev.filter((x) => x.uid !== card.uid))}
@@ -1243,7 +1248,7 @@
                           setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, accountId: val } : x)))
                         }
                         options={bankCardSelectOptions}
-                        placeholder="Banka / POS kartı seçin..."
+                        placeholder="Paranın gireceği Banka / POS hesabını seçin..."
                         searchPlaceholder="Banka veya kart ara..."
                       />
                       <input
@@ -1254,9 +1259,12 @@
                         onChange={(e) =>
                           setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, amountTL: e.target.value } : x)))
                         }
-                        placeholder="Kart çekim tutarı (₺) *"
+                        placeholder="Hesaba girecek tutar (₺) *"
                         className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
                       />
+                    </div>
+                    <div className="text-[11px] text-emerald-800 font-medium">
+                      ↑ Müşteriye satış yaptığımız için bu tutar seçtiğiniz banka/POS hesabına ARTI (+) olarak eklenecek.
                     </div>
                   </div>
                   );

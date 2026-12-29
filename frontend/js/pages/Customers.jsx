@@ -609,18 +609,24 @@
               }}
               className="space-y-3"
             >
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Ödeme Yapılacak Kasa / Banka Kartı *</label>
+              <div className="bg-rose-50/50 border border-rose-200 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-rose-900">Ödeme Hangi Kasa / Karttan ÇIKACAK? *</label>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 border border-rose-300">
+                    ↓ PARA ÇIKIŞI (-)
+                  </span>
+                </div>
                 <select
                   required
                   value={debtPayForm.accountId}
                   onChange={(e) => setDebtPayForm({ ...debtPayForm, accountId: e.target.value })}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                  className="w-full px-3 py-2 text-sm bg-white border border-rose-200 rounded-xl"
                 >
                   {accounts.filter((a) => !a.deletedAt).map((a) => (
-                    <option key={a.id} value={a.id}>{a.name} ({formatTRY(a.balance)})</option>
+                    <option key={a.id} value={a.id}>↓ {a.name} — Para Çıkışı ({formatTRY(a.balance)})</option>
                   ))}
                 </select>
+                <div className="text-[11px] text-rose-800">↓ Girilen tutar bu hesaptan düşülüp müşteri borcu kapatılır.</div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Ödenecek Tutar (₺) *</label>
