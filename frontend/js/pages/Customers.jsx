@@ -1,6 +1,6 @@
 (function () {
   const { useState, useMemo } = React;
-  const { formatTRY, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone } = window.App.Utils;
+  const { formatTRY, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, formatPhoneTR, normalizePhoneDigits, normalizeTcNo, findCustomerByPhone } = window.App.Utils;
   const { Icon, Spinner, Modal } = window.App.Components;
 
   function CustomersPage({ customers, devices, sales, returns, debtPayments = [], accounts = [], onAddCustomer, onEditCustomer, onPayCustomerDebt }) {
@@ -20,7 +20,7 @@
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
-    const [form, setForm] = useState({ name: '', phone: '', type: 'Bireysel', note: '' });
+    const [form, setForm] = useState({ name: '', tcNo: '', phone: '', type: 'Bireysel', note: '' });
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState('');
 
@@ -39,9 +39,15 @@
         const debtFromDevices = soldToUsList
           .filter((d) => d.purchasePaymentAccountId === 'borc')
           .reduce((s, d) => s + (Number(d.purchasePriceTL) || 0), 0);
-        const debtFromReturns = returnList
-          .filter((r) => r.returnMethod === 'Cariye Alacak Kaydı')
-          .reduce((s, r) => s + (Number(r.amountTL) || 0), 0);
+        const debtFromReturns = returnList.reduce((s, r) => {
+          if (r.settlement && Number(r.settlement.cariDebtTL) > 0) {
+            return s + Number(r.settlement.cariDebtTL);
+          }
+          if (r.returnMethod === 'Cariye Alacak Kaydı') {
+            return s + (Number(r.amountTL) || 0);
+          }
+          return s;
+        }, 0);
         const paidDebt = customerDebtPayments.reduce((s, dp) => s + (Number(dp.amountTL) || 0), 0);
         const computedDebtTL = Math.max(0, debtFromDevices + debtFromReturns - paidDebt);
 
@@ -64,7 +70,7 @@
         if (typeFilter !== 'all' && c.type !== typeFilter) return false;
         if (search.trim()) {
           const q = search.toLowerCase();
-          if (!`${c.name} ${c.phone} ${c.type} ${c.note || ''}`.toLowerCase().includes(q)) return false;
+          if (!`${c.name} ${c.tcNo || ''} ${c.phone} ${c.type} ${c.note || ''}`.toLowerCase().includes(q)) return false;
         }
         return true;
       });
@@ -84,7 +90,7 @@
       setEditingId(null);
       setFormError('');
       setSaving(false);
-      setForm({ name: '', phone: '', type: 'Bireysel', note: '' });
+      setForm({ name: '', tcNo: '', phone: '', type: 'Bireysel', note: '' });
       setFormOpen(true);
     };
 
@@ -94,6 +100,7 @@
       setSaving(false);
       setForm({
         name: c.name,
+        tcNo: normalizeTcNo(c.tcNo || ''),
         phone: formatPhoneTR(c.phone || ''),
         type: c.type || 'Bireysel',
         note: c.note || '',
@@ -107,6 +114,11 @@
       const digits = normalizePhoneDigits(form.phone);
       if (digits.length !== 11) {
         setFormError('Lütfen geçerli bir 11 haneli telefon numarası girin (Örn: 0505 712 88 31).');
+        return;
+      }
+      const cleanTc = normalizeTcNo(form.tcNo);
+      if (cleanTc && cleanTc.length !== 11) {
+        setFormError('T.C. Kimlik Numarası 11 haneli olmalıdır (veya boş bırakabilirsiniz).');
         return;
       }
 
@@ -124,6 +136,7 @@
 
         const payload = {
           name: form.name.trim(),
+          tcNo: cleanTc,
           phone: formattedPhone,
           type: form.type,
           note: form.note.trim(),
@@ -214,7 +227,7 @@
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Müşteri adı, telefon veya not ara..."
+              placeholder="Müşteri adı, T.C. Kimlik No, telefon veya not ara..."
               className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
             />
             {searchLoading && (
@@ -252,6 +265,9 @@
                   >
                     <td className="px-4 py-3">
                       <div className="font-bold text-slate-900">{c.name}</div>
+                      {c.tcNo && (
+                        <div className="text-[11px] font-mono text-slate-500">T.C.: {c.tcNo}</div>
+                      )}
                       {c.debtToCustomerTL > 0 && (
                         <div className="inline-flex mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                           Müşteriye Borcumuz: {formatTRY(c.debtToCustomerTL)}
@@ -326,7 +342,7 @@
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-bold text-sm text-slate-900">{c.name}</div>
-                  <div className="text-xs text-slate-500">{c.phone} • {c.type}</div>
+                  <div className="text-xs text-slate-500">{c.phone}{c.tcNo ? ` • TC: ${c.tcNo}` : ''} • {c.type}</div>
                   {c.debtToCustomerTL > 0 && (
                     <div className="inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                       Müşteriye Borcumuz: {formatTRY(c.debtToCustomerTL)}
@@ -478,16 +494,33 @@
                 ⚠ {formError}
               </div>
             )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Ad Soyad / Firma Ünvanı *</label>
-              <input
-                required
-                disabled={saving}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Örn: Ahmet Yılmaz veya Yıldız GSM"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none disabled:bg-slate-100"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ad Soyad / Firma Ünvanı *</label>
+                <input
+                  required
+                  disabled={saving}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Örn: Ahmet Yılmaz veya Yıldız GSM"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none disabled:bg-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">T.C. Kimlik No (11 Hane)</label>
+                <input
+                  disabled={saving}
+                  value={form.tcNo}
+                  onChange={(e) => {
+                    setFormError('');
+                    setForm({ ...form, tcNo: normalizeTcNo(e.target.value) });
+                  }}
+                  placeholder="Örn: 12345678901"
+                  maxLength="11"
+                  inputMode="numeric"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none disabled:bg-slate-100"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -547,13 +580,29 @@
         >
           {payDebtCustomer && (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!onPayCustomerDebt) return;
+                const amt = Number(debtPayForm.amountTL) || 0;
+                if (amt <= 0) return;
+                if (window.App.confirm) {
+                  const accName = accounts.find((a) => a.id === debtPayForm.accountId)?.name || '-';
+                  const ok = await window.App.confirm({
+                    title: 'Borç Ödemesini Onayla',
+                    message: 'Ödeme tutarı seçili hesaptan düşülecek ve müşteri borcu kapatılacaktır.',
+                    confirmText: 'Ödemeyi Onayla',
+                    details: [
+                      { label: 'Müşteri', value: payDebtCustomer.name },
+                      { label: 'Hesap / Kart', value: accName },
+                      { label: 'Ödeme Tutarı', value: formatTRY(amt) },
+                    ],
+                  });
+                  if (!ok) return;
+                }
                 onPayCustomerDebt({
                   customerId: payDebtCustomer.id,
                   accountId: debtPayForm.accountId,
-                  amountTL: Number(debtPayForm.amountTL) || 0,
+                  amountTL: amt,
                   note: debtPayForm.note.trim(),
                 });
                 setPayDebtCustomer(null);

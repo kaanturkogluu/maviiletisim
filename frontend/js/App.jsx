@@ -1,9 +1,9 @@
 (function () {
-  const { useState, useEffect } = React;
+  const { useState, useEffect, useRef } = React;
   const { MockData, Components, Pages, Utils } = window.App;
-  const { Layout } = Components;
+  const { Layout, ConfirmModal } = Components;
   const { Dashboard, DevicesPage, AccessoriesPage, SalesPage, ReturnsPage, CustomersPage, CariPage, DataCenterPage, ReportsPage, SettingsPage, LogsPage } = Pages;
-  const { formatTRY, getSaleMethodLabel } = Utils;
+  const { formatTRY, parseAmount, normalizeTcNo, getSaleMethodLabel } = Utils;
 
   const STORAGE_KEY = 'mavi_iletisim_front_state_v1';
 
@@ -67,6 +67,35 @@
     const [quickSaleTrigger, setQuickSaleTrigger] = useState(0);
     const [quickAccSaleTrigger, setQuickAccSaleTrigger] = useState(0);
 
+    // Centralized confirmation modal (Promise-based via window.App.confirm)
+    const [confirmState, setConfirmState] = useState(null);
+    const confirmResolverRef = useRef(null);
+
+    useEffect(() => {
+      window.App.confirm = (opts = {}) =>
+        new Promise((resolve) => {
+          confirmResolverRef.current = resolve;
+          setConfirmState({
+            title: opts.title || 'İşlemi Onayla',
+            message: opts.message || 'Bu işlemi gerçekleştirmek istediğinize emin misiniz?',
+            details: opts.details || [],
+            confirmText: opts.confirmText || 'Evet, Onayla',
+            cancelText: opts.cancelText || 'Vazgeç',
+            tone: opts.tone || 'brand',
+          });
+        });
+      return () => {
+        window.App.confirm = null;
+      };
+    }, []);
+
+    const resolveConfirm = (val) => {
+      const fn = confirmResolverRef.current;
+      confirmResolverRef.current = null;
+      setConfirmState(null);
+      if (fn) fn(val);
+    };
+
     const showToast = (msg) => {
       setToast(msg);
       setTimeout(() => setToast(null), 3200);
@@ -90,6 +119,10 @@
     };
 
     const navigateWithFilter = (page, filter = {}) => {
+      // Clear quick-action modal triggers so sidebar navigation never auto-opens modals
+      setQuickDeviceTrigger(0);
+      setQuickSaleTrigger(0);
+      setQuickAccSaleTrigger(0);
       setPageFilter(filter);
       setActivePage(page);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -395,16 +428,30 @@
     };
 
     const handleCreateVirman = ({ fromAccountId, toAccountId, amountTL, eftFeeTL = 0, note }) => {
-      const totalOut = amountTL + (Number(eftFeeTL) || 0);
+      const amt = Math.round(parseAmount(amountTL) * 100) / 100;
+      const fee = Math.round(parseAmount(eftFeeTL) * 100) / 100;
+      const totalOut = Math.round((amt + fee) * 100) / 100;
       setAccounts((prev) =>
         prev.map((a) => {
-          if (a.id === fromAccountId) return { ...a, balance: a.balance - totalOut, monthOut: a.monthOut + totalOut };
-          if (a.id === toAccountId) return { ...a, balance: a.balance + amountTL, monthIn: a.monthIn + amountTL };
+          if (a.id === fromAccountId) {
+            return {
+              ...a,
+              balance: Math.round((Number(a.balance || 0) - totalOut) * 100) / 100,
+              monthOut: Math.round((Number(a.monthOut || 0) + totalOut) * 100) / 100,
+            };
+          }
+          if (a.id === toAccountId) {
+            return {
+              ...a,
+              balance: Math.round((Number(a.balance || 0) + amt) * 100) / 100,
+              monthIn: Math.round((Number(a.monthIn || 0) + amt) * 100) / 100,
+            };
+          }
           return a;
         })
       );
       setVirmans((prev) => [
-        { id: 'v-' + Date.now(), date: new Date().toISOString(), fromAccountId, toAccountId, amountTL, eftFeeTL: Number(eftFeeTL) || 0, note },
+        { id: 'v-' + Date.now(), date: new Date().toISOString(), fromAccountId, toAccountId, amountTL: amt, eftFeeTL: fee, note },
         ...prev,
       ]);
       const fromName = accounts.find((a) => a.id === fromAccountId)?.name || '-';
@@ -412,9 +459,10 @@
       addLog(
         'Cari / Virman',
         'Virman Yapıldı',
-        `${fromName} → ${toName} | ${formatTRY(amountTL)}${eftFeeTL > 0 ? ` (+${eftFeeTL} ₺ EFT)` : ''} | ${note}`
+        `${fromName} → ${toName} | ${formatTRY(amt)}${fee > 0 ? ` (+${formatTRY(fee)} EFT • Çıkış: ${formatTRY(totalOut)})` : ''} | ${note}`,
+        { type: 'finance' }
       );
-      showToast(`Virman tamamlandı: ${formatTRY(amountTL)}${eftFeeTL > 0 ? ` (EFT: ${eftFeeTL} ₺)` : ''}`);
+      showToast(`Virman tamamlandı: ${formatTRY(amt)}${fee > 0 ? ` (EFT: ${formatTRY(fee)} düşüldü)` : ''}`);
     };
 
     const handleCreateSale = (payload) => {
@@ -656,43 +704,96 @@
           if (ret.exchange && ret.exchange.newDeviceId && d.id === ret.exchange.newDeviceId) {
             return { ...d, status: 'Satıldı' };
           }
+          if (ret.settlement && Array.isArray(ret.settlement.exchangeDevices)) {
+            if (ret.settlement.exchangeDevices.some((ex) => ex.deviceId === d.id)) {
+              return { ...d, status: 'Satıldı' };
+            }
+          }
           return d;
         })
       );
 
-      // 2. Account / Card balance effects
-      if (ret.returnMethod === 'Nakit İade (Merkez Kasa)' && ret.amountTL > 0) {
-        setAccounts((prev) =>
-          prev.map((a) => (a.type === 'merkez_kasa' ? { ...a, balance: a.balance - ret.amountTL, monthOut: a.monthOut + ret.amountTL } : a))
-        );
-      } else if (ret.returnMethod === 'Banka / Kart İadesi' && ret.refundAccountId && ret.amountTL > 0) {
-        setAccounts((prev) =>
-          prev.map((a) => (a.id === ret.refundAccountId ? { ...a, balance: a.balance - ret.amountTL, monthOut: a.monthOut + ret.amountTL } : a))
-        );
-      } else if (ret.returnMethod === 'Cihaz Değişimi' && ret.exchange && ret.exchange.diffAmountTL !== 0) {
-        const diff = Number(ret.exchange.diffAmountTL) || 0; // >0 müşteri bize öder (+), <0 biz öderiz (-)
-        const absDiff = Math.abs(diff);
+      // 2. Account / Card balance effects (supports both new multi-part settlement & legacy single returnMethod)
+      if (ret.settlement) {
+        const s = ret.settlement;
+        const cashOut = (s.cashItems || []).reduce((sum, x) => sum + (Number(x.totalTL) || 0), 0);
+        const cardOutMap = {};
+        (s.cardItems || []).forEach((c) => {
+          if (c.accountId && Number(c.amountTL) > 0) {
+            cardOutMap[c.accountId] = (cardOutMap[c.accountId] || 0) + Number(c.amountTL);
+          }
+        });
+
+        let diffCashIn = 0;
+        const diffCardInMap = {};
+        (s.incomingDiffItems || []).forEach((inc) => {
+          const amt = Number(inc.amountTL) || 0;
+          if (amt <= 0) return;
+          if (inc.method === 'kart' && inc.accountId) {
+            diffCardInMap[inc.accountId] = (diffCardInMap[inc.accountId] || 0) + amt;
+          } else {
+            diffCashIn += amt;
+          }
+        });
+
         setAccounts((prev) =>
           prev.map((a) => {
-            const isTarget =
-              (ret.exchange.diffPaymentMethod === 'nakit' && a.type === 'merkez_kasa') ||
-              (ret.exchange.diffPaymentMethod === 'kart' && a.id === ret.exchange.diffAccountId);
-            if (!isTarget) return a;
-            if (diff > 0) return { ...a, balance: a.balance + absDiff, monthIn: a.monthIn + absDiff };
-            return { ...a, balance: a.balance - absDiff, monthOut: a.monthOut + absDiff };
+            let bal = Number(a.balance) || 0;
+            let mIn = Number(a.monthIn) || 0;
+            let mOut = Number(a.monthOut) || 0;
+            if (a.type === 'merkez_kasa') {
+              if (cashOut > 0) { bal -= cashOut; mOut += cashOut; }
+              if (diffCashIn > 0) { bal += diffCashIn; mIn += diffCashIn; }
+            }
+            if (cardOutMap[a.id]) { bal -= cardOutMap[a.id]; mOut += cardOutMap[a.id]; }
+            if (diffCardInMap[a.id]) { bal += diffCardInMap[a.id]; mIn += diffCardInMap[a.id]; }
+            return { ...a, balance: Math.round(bal * 100) / 100, monthIn: Math.round(mIn * 100) / 100, monthOut: Math.round(mOut * 100) / 100 };
           })
         );
-      }
 
-      // 3. Cariye Alacak Kaydı -> Müşteriye borcumuz olarak işlenir (müşteri kaydında debtToCustomerTL)
-      if (ret.returnMethod === 'Cariye Alacak Kaydı' && ret.amountTL > 0) {
-        setCustomers((prev) =>
-          prev.map((c) =>
-            c.id === ret.customerId
-              ? { ...c, debtToCustomerTL: (Number(c.debtToCustomerTL) || 0) + Number(ret.amountTL) }
-              : c
-          )
-        );
+        const cariDebt = Number(s.cariDebtTL) || 0;
+        if (cariDebt > 0) {
+          setCustomers((prev) =>
+            prev.map((c) =>
+              c.id === ret.customerId
+                ? { ...c, debtToCustomerTL: (Number(c.debtToCustomerTL) || 0) + cariDebt }
+                : c
+            )
+          );
+        }
+      } else {
+        if (ret.returnMethod === 'Nakit İade (Merkez Kasa)' && ret.amountTL > 0) {
+          setAccounts((prev) =>
+            prev.map((a) => (a.type === 'merkez_kasa' ? { ...a, balance: a.balance - ret.amountTL, monthOut: a.monthOut + ret.amountTL } : a))
+          );
+        } else if (ret.returnMethod === 'Banka / Kart İadesi' && ret.refundAccountId && ret.amountTL > 0) {
+          setAccounts((prev) =>
+            prev.map((a) => (a.id === ret.refundAccountId ? { ...a, balance: a.balance - ret.amountTL, monthOut: a.monthOut + ret.amountTL } : a))
+          );
+        } else if (ret.returnMethod === 'Cihaz Değişimi' && ret.exchange && ret.exchange.diffAmountTL !== 0) {
+          const diff = Number(ret.exchange.diffAmountTL) || 0;
+          const absDiff = Math.abs(diff);
+          setAccounts((prev) =>
+            prev.map((a) => {
+              const isTarget =
+                (ret.exchange.diffPaymentMethod === 'nakit' && a.type === 'merkez_kasa') ||
+                (ret.exchange.diffPaymentMethod === 'kart' && a.id === ret.exchange.diffAccountId);
+              if (!isTarget) return a;
+              if (diff > 0) return { ...a, balance: a.balance + absDiff, monthIn: a.monthIn + absDiff };
+              return { ...a, balance: a.balance - absDiff, monthOut: a.monthOut + absDiff };
+            })
+          );
+        }
+
+        if (ret.returnMethod === 'Cariye Alacak Kaydı' && ret.amountTL > 0) {
+          setCustomers((prev) =>
+            prev.map((c) =>
+              c.id === ret.customerId
+                ? { ...c, debtToCustomerTL: (Number(c.debtToCustomerTL) || 0) + Number(ret.amountTL) }
+                : c
+            )
+          );
+        }
       }
 
       const dev = devices.find((d) => d.id === ret.deviceId);
@@ -716,7 +817,7 @@
     };
 
     const handleExportBackup = () => {
-      const data = { customers, accounts, devices, accessories, sales, returns, virmans, logs, exportedAt: new Date().toISOString() };
+      const data = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, exportedAt: new Date().toISOString() };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -727,13 +828,273 @@
       showToast('JSON yedeği indirildi.');
     };
 
+    // Import EITHER our new panel JSON backup OR the old system backup (mavi-iletisim-yedek-*.json)
+    const handleImportBackup = (rawJson) => {
+      try {
+        // Case 1: New Panel Format
+        if (Array.isArray(rawJson.devices) && Array.isArray(rawJson.customers)) {
+          if (rawJson.catalog) setCatalog(rawJson.catalog);
+          setCustomers(rawJson.customers);
+          if (Array.isArray(rawJson.accounts) && rawJson.accounts.length > 0) setAccounts(rawJson.accounts);
+          setDevices(rawJson.devices);
+          if (Array.isArray(rawJson.accessories)) setAccessories(rawJson.accessories);
+          if (Array.isArray(rawJson.sales)) setSales(rawJson.sales);
+          if (Array.isArray(rawJson.returns)) setReturns(rawJson.returns);
+          if (Array.isArray(rawJson.virmans)) setVirmans(rawJson.virmans);
+          if (Array.isArray(rawJson.expenses)) setExpenses(rawJson.expenses);
+          if (Array.isArray(rawJson.accessorySales)) setAccessorySales(rawJson.accessorySales);
+          if (Array.isArray(rawJson.debtPayments)) setDebtPayments(rawJson.debtPayments);
+          if (Array.isArray(rawJson.logs)) setLogs(rawJson.logs);
+          showToast(`Panel yedeği yüklendi: ${rawJson.devices.length} cihaz, ${rawJson.sales?.length || 0} satış.`);
+          return { ok: true, message: `${rawJson.devices.length} cihaz, ${rawJson.customers.length} müşteri, ${rawJson.sales?.length || 0} satış aktarıldı.` };
+        }
+
+        // Case 2: Old Mavi İletişim Backup Format (telefonlar, musteriler, satislar, islem_gecmisi)
+        if (Array.isArray(rawJson.telefonlar) || Array.isArray(rawJson.musteriler) || Array.isArray(rawJson.satislar)) {
+          const importedCustomers = [];
+          const custNameToId = new Map();
+
+          (rawJson.musteriler || [])
+            .filter((m) => !m.deleted_at)
+            .forEach((m) => {
+              const name = (m.ad_soyad || m.name || m.full_name || 'İsimsiz Müşteri').trim();
+              const phone = Utils.formatPhoneTR(m.telefon || m.phone || '') || '-';
+              const rec = {
+                id: m.id,
+                name,
+                phone,
+                tcNo: normalizeTcNo(m.tc_no || m.tc || m.tckn || ''),
+                type: 'Bireysel',
+                note: (m.not || m.note || '').trim(),
+              };
+              importedCustomers.push(rec);
+              custNameToId.set(name.toUpperCase(), rec.id);
+            });
+
+          const ensureCustomerByName = (rawName, defaultType = 'Esnaf / Toptancı') => {
+            const clean = String(rawName || '').trim();
+            if (!clean) return '';
+            const key = clean.toUpperCase();
+            if (custNameToId.has(key)) return custNameToId.get(key);
+            const id = 'c-imp-' + importedCustomers.length + '-' + Math.random().toString(36).slice(2, 6);
+            importedCustomers.push({ id, name: clean, phone: '-', type: defaultType, note: 'Eski yedekten aktarıldı' });
+            custNameToId.set(key, id);
+            return id;
+          };
+
+          // Build Veri Merkezi catalog dynamically from imported devices
+          const brandMap = new Map(); // key: platform|brand -> id
+          const importedBrands = [];
+          const modelSet = new Set();
+          const importedModels = [];
+          const colorSet = new Set();
+          const storageSet = new Set();
+
+          const ensureBrand = (brandName, platform) => {
+            const b = String(brandName || '').trim();
+            if (!b) return null;
+            const key = `${platform}|${b.toLowerCase()}`;
+            if (brandMap.has(key)) return brandMap.get(key);
+            const id = 'b-imp-' + importedBrands.length;
+            importedBrands.push({ id, name: b, platform });
+            brandMap.set(key, id);
+            return id;
+          };
+
+          const importedDevices = (rawJson.telefonlar || [])
+            .filter((t) => !t.deleted_at)
+            .map((t) => {
+              const rawType = String(t.cihaz_tipi || t.device_type || '').toLowerCase();
+              const rawBrand = String(t.marka || t.brand || '').trim() || (rawType.includes('iphone') ? 'Apple' : 'Diğer');
+              const platform = rawType.includes('iphone') || rawBrand.toLowerCase() === 'apple' ? 'iPhone' : 'Android';
+              const model = String(t.model || t.ozel_model || t.model_name || t.custom_model || '-').trim();
+              const color = String(t.renk || t.ozel_renk || t.color || '-').trim();
+              const storage = String(t.hafiza || t.ozel_hafiza || t.storage || '-').trim();
+              const purchaseTL = Number(t.alis_fiyati || t.purchase_price || 0);
+              const saleTL = Number(t.satis_fiyati || t.sale_price || 0);
+              const rawStatus = String(t.stok_durumu || t.stock_status || 'Stokta').trim();
+              const status = rawStatus === 'Satıldı' ? 'Satıldı' : rawStatus === 'İade' ? 'İade' : rawStatus === 'Rezerve' ? 'Rezerve' : 'Stokta';
+              const condition = String(t.cihaz_durumu || t.device_condition || 'İkinci El').trim();
+              const noteStr = String(t.not || t.note || '').trim();
+              const noteLines = noteStr ? noteStr.split('\n').map((s) => s.trim()).filter(Boolean) : [];
+              const supplierName = t.tedarikci || t.supplier || '';
+              const purchasedFromId = t.supplier_id || ensureCustomerByName(supplierName, 'Esnaf / Toptancı');
+
+              const brandId = ensureBrand(rawBrand, platform);
+              if (brandId && model && model !== '-') {
+                const mKey = `${brandId}|${model.toLowerCase()}`;
+                if (!modelSet.has(mKey)) {
+                  modelSet.add(mKey);
+                  importedModels.push({ id: 'm-imp-' + importedModels.length, brandId, platform, category: 'telefon', name: model });
+                }
+              }
+              if (color && color !== '-') colorSet.add(color);
+              if (storage && storage !== '-') storageSet.add(storage);
+
+              return {
+                id: t.id,
+                category: 'telefon',
+                platform,
+                brand: rawBrand,
+                model,
+                ram: '',
+                storage,
+                color,
+                imei: String(t.imei || '-').trim(),
+                imei2: String(t.imei2 || t.imei_2 || '').trim(),
+                serialNo: String(t.seri_no || t.serial_no || '-').trim(),
+                stockCode: String(t.stok_kodu || t.stock_code || String(t.imei || '').slice(-4) || '-').trim(),
+                condition,
+                region: 'Yurt İçi',
+                invoiceType: supplierName ? 'AF' : 'MF',
+                batteryHealth: null,
+                warrantyEnd: null,
+                status,
+                purchasedFromId,
+                purchasePaymentAccountId: 'acc-merkez',
+                purchaseCurrency: 'TL',
+                purchaseQty: 1,
+                purchaseRate: purchaseTL,
+                purchasePriceTL: purchaseTL,
+                salePriceTL: saleTL,
+                purchaseDate: t.purchase_datetime || t.created_at || new Date().toISOString(),
+                notes: noteLines,
+                note: noteStr,
+              };
+            });
+
+          // Reconstruct tablets from satislar where product_type === 'tablet' (old backup didn't include a separate tabletler table)
+          const existingDeviceIds = new Set(importedDevices.map((d) => d.id));
+          let importedTabletCount = 0;
+          (rawJson.satislar || [])
+            .filter((s) => !s.deleted_at && String(s.product_type || '').toLowerCase() === 'tablet')
+            .forEach((s, idx) => {
+              const tabId = s.product_id || `tab-imp-${idx}`;
+              if (existingDeviceIds.has(tabId)) return;
+              existingDeviceIds.add(tabId);
+              const fullName = String(s.product_name || 'Tablet').trim();
+              const parts = fullName.split(/\s+/);
+              const rawBrand = parts[0] || 'Diğer';
+              const modelName = parts.slice(1).join(' ') || fullName;
+              const isApple = fullName.toLowerCase().includes('ipad') || rawBrand.toLowerCase() === 'apple';
+              const platform = isApple ? 'iPhone' : 'Android';
+              const brandId = ensureBrand(rawBrand, platform);
+              if (brandId && modelName) {
+                const mKey = `${brandId}|tablet|${modelName.toLowerCase()}`;
+                if (!modelSet.has(mKey)) {
+                  modelSet.add(mKey);
+                  importedModels.push({ id: 'm-imp-' + importedModels.length, brandId, platform, category: 'tablet', name: modelName });
+                }
+              }
+              const purchaseTL = Number(s.purchase_price || s.alis_fiyati || 0);
+              const saleTL = Number(s.total_sale_price || s.satis_fiyati || s.sale_price || s.unit_sale_price || 0);
+              importedDevices.push({
+                id: tabId,
+                category: 'tablet',
+                platform,
+                brand: rawBrand,
+                model: modelName,
+                ram: '',
+                storage: '-',
+                color: '-',
+                imei: '',
+                imei2: '',
+                serialNo: String(s.product_code || '-'),
+                stockCode: String(s.product_code || `T${idx + 1}`),
+                condition: 'İkinci El',
+                region: 'Yurt İçi',
+                invoiceType: 'AF',
+                batteryHealth: null,
+                warrantyEnd: null,
+                status: s.returned_at ? 'İade' : 'Satıldı',
+                purchasedFromId: '',
+                purchasePaymentAccountId: 'acc-merkez',
+                purchaseCurrency: 'TL',
+                purchaseQty: 1,
+                purchaseRate: purchaseTL,
+                purchasePriceTL: purchaseTL,
+                salePriceTL: saleTL,
+                purchaseDate: s.satis_tarihi || s.sale_date || s.created_at || new Date().toISOString(),
+                notes: [],
+                note: 'Eski satış yedeğinden aktarılan tablet',
+              });
+              importedTabletCount += 1;
+            });
+
+          const importedSales = (rawJson.satislar || [])
+            .filter((s) => !s.deleted_at)
+            .map((s) => {
+              const totalTL = Number(s.total_sale_price || s.satis_fiyati || s.sale_price || s.unit_sale_price || 0);
+              const costTL = Number(s.purchase_price || s.alis_fiyati || 0);
+              const payRaw = String(s.odeme_tipi || s.payment_type || 'Nakit').toLowerCase();
+              const isCard = payRaw.includes('kart') || payRaw.includes('pos') || payRaw.includes('havale') || payRaw.includes('eft');
+              const custId = s.customer_id || ensureCustomerByName(s.customer_name || 'Kayıtsız Eski Müşteri', 'Bireysel');
+              return {
+                id: s.id,
+                date: s.satis_tarihi || s.sale_date || s.created_at || new Date().toISOString(),
+                customerId: custId,
+                deviceId: s.phone_id || s.product_id || '',
+                method: isCard ? 'kart' : 'nakit',
+                methodLabel: s.odeme_tipi || s.payment_type || 'Nakit',
+                totalAmountTL: totalTL,
+                cashAmountTL: isCard ? 0 : totalTL,
+                cashCurrency: 'TL',
+                cashQty: 1,
+                cashRate: isCard ? 0 : totalTL,
+                cardAmountTL: isCard ? totalTL : 0,
+                cardAccountId: '',
+                tradeInDevices: [],
+                purchaseCostTL: costTL,
+                note: [s.product_name, s.product_code ? `(${s.product_code})` : '', s.not || s.note || s.notes || ''].filter(Boolean).join(' ').trim(),
+              };
+            });
+
+          const importedLogs = (rawJson.islem_gecmisi || [])
+            .slice(0, 200)
+            .map((l) => ({
+              id: l.id || 'log-imp-' + Math.random().toString(36).slice(2, 7),
+              date: l.tarih_saat || new Date().toISOString(),
+              user: l.kullanici_adi || 'mavi.iletisim',
+              module: l.tablo_adi || 'Sistem',
+              action: l.islem_tipi || 'İşlem',
+              type: 'info',
+              detail: l.kayit_id ? `Kayıt ID: ${l.kayit_id}` : 'Eski sistem işlem kaydı',
+            }));
+
+          setCatalog((prev) => ({
+            ...prev,
+            brands: importedBrands.length ? importedBrands : prev.brands,
+            models: importedModels.length ? importedModels : prev.models,
+            colors: Array.from(colorSet).length ? Array.from(colorSet) : prev.colors,
+            storages: Array.from(storageSet).length ? Array.from(storageSet) : prev.storages,
+            rams: prev.rams.length ? prev.rams : ['4 GB', '6 GB', '8 GB', '12 GB', '16 GB'],
+            accessoryCategories: prev.accessoryCategories.length ? prev.accessoryCategories : ['Kılıf', 'Ekran Koruyucu', 'Şarj Aleti', 'Kulaklık'],
+            expenseTypes: prev.expenseTypes.length ? prev.expenseTypes : ['Dükkan Kirası', 'Elektrik / Su / İnternet', 'Kargo'],
+          }));
+          setCustomers(importedCustomers);
+          setDevices(importedDevices);
+          setSales(importedSales);
+          setLogs(importedLogs);
+
+          const phoneCount = importedDevices.length - importedTabletCount;
+          const summaryMsg = `${phoneCount} telefon, ${importedTabletCount} tablet, ${importedCustomers.length} müşteri, ${importedSales.length} satış, ${importedBrands.length} marka, ${importedModels.length} model başarıyla locale aktarıldı!`;
+          showToast(summaryMsg);
+          return { ok: true, message: summaryMsg };
+        }
+
+        return { ok: false, message: 'Tanınmayan JSON formatı. Eski yedek veya panel yedeği seçin.' };
+      } catch (err) {
+        return { ok: false, message: 'JSON okuma hatası: ' + err.message };
+      }
+    };
+
     const activeAccounts = accounts.filter((a) => !a.deletedAt);
 
     const counts = {
       phones: devices.filter((d) => d.category === 'telefon' && d.status === 'Stokta').length,
       tablets: devices.filter((d) => d.category === 'tablet' && d.status === 'Stokta').length,
       accessories: accessories.length,
-      sales: sales.length,
+      sales: sales.length + accessorySales.filter((a) => !a.isGift).length,
       returns: returns.length,
       customers: customers.length,
       cari: activeAccounts.length,
@@ -745,14 +1106,20 @@
         onNavigate={(id) => navigateWithFilter(id, {})}
         counts={counts}
         onQuickDevice={() => {
+          setQuickSaleTrigger(0);
+          setQuickAccSaleTrigger(0);
           setActivePage('phones');
           setQuickDeviceTrigger((n) => n + 1);
         }}
         onQuickSale={() => {
+          setQuickDeviceTrigger(0);
+          setQuickAccSaleTrigger(0);
           setActivePage('sales');
           setQuickSaleTrigger((n) => n + 1);
         }}
         onQuickAccessorySale={() => {
+          setQuickDeviceTrigger(0);
+          setQuickSaleTrigger(0);
           setActivePage('accessories');
           setQuickAccSaleTrigger((n) => n + 1);
         }}
@@ -763,10 +1130,23 @@
           </div>
         )}
 
+        <ConfirmModal
+          open={!!confirmState}
+          title={confirmState?.title}
+          message={confirmState?.message}
+          details={confirmState?.details}
+          confirmText={confirmState?.confirmText}
+          cancelText={confirmState?.cancelText}
+          tone={confirmState?.tone}
+          onConfirm={() => resolveConfirm(true)}
+          onCancel={() => resolveConfirm(false)}
+        />
+
         {activePage === 'dashboard' && (
           <Dashboard
             devices={devices}
             accessories={accessories}
+            accessorySales={accessorySales}
             sales={sales}
             returns={returns}
             accounts={activeAccounts}
@@ -791,6 +1171,7 @@
             onQuickAddCustomer={handleAddCustomer}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             openAddTrigger={quickDeviceTrigger}
+            onConsumeTrigger={() => setQuickDeviceTrigger(0)}
           />
         )}
 
@@ -820,16 +1201,19 @@
             customers={customers}
             accounts={accounts}
             catalog={catalog}
+            initialFilter={pageFilter}
             onUpdateStock={handleUpdateAccessoryStock}
             onAddAccessory={handleAddAccessory}
             onSellAccessory={handleSellAccessory}
             openSellTrigger={quickAccSaleTrigger}
+            onConsumeTrigger={() => setQuickAccSaleTrigger(0)}
           />
         )}
 
         {activePage === 'sales' && (
           <SalesPage
             sales={sales}
+            accessorySales={accessorySales}
             devices={devices}
             accessories={accessories}
             returns={returns}
@@ -838,6 +1222,7 @@
             catalog={catalog}
             initialFilter={pageFilter}
             openNewTrigger={quickSaleTrigger}
+            onConsumeTrigger={() => setQuickSaleTrigger(0)}
             onCreateSale={handleCreateSale}
             onEditSale={handleEditSale}
             onQuickAddCustomer={handleAddCustomer}
@@ -932,6 +1317,7 @@
         {activePage === 'settings' && (
           <SettingsPage
             onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
             onResetAllData={handleResetAllData}
             securityPin={securityPin}
             onChangeSecurityPin={(newPin) => {

@@ -21,9 +21,10 @@
     );
   }
 
-  function Dashboard({ devices, accessories, sales, returns, accounts, customers, onNavigateWithFilter }) {
+  function Dashboard({ devices, accessories, accessorySales = [], sales, returns, accounts, customers, onNavigateWithFilter }) {
     const [period, setPeriod] = useState('monthly');
     const [selectedSale, setSelectedSale] = useState(null);
+    const [criticalModalOpen, setCriticalModalOpen] = useState(false);
     const [showBalances, setShowBalances] = useState(false); // Default censored (***)
     const [visibleCardIds, setVisibleCardIds] = useState({}); // Per-card eye toggle
 
@@ -53,8 +54,13 @@
     const lowStockAcc = accessories.filter((a) => a.stock <= a.minStock);
 
     const periodSales = sales.filter((s) => isInPeriod(s.date, period));
-    const totalRevenue = periodSales.reduce((sum, s) => sum + s.totalAmountTL, 0);
-    const totalProfit = periodSales.reduce((sum, s) => sum + (s.totalAmountTL - s.purchaseCostTL), 0);
+    const periodAccSales = (accessorySales || []).filter((a) => !a.isGift && isInPeriod(a.date, period));
+    const totalRevenue =
+      periodSales.reduce((sum, s) => sum + (Number(s.totalAmountTL) || 0), 0) +
+      periodAccSales.reduce((sum, a) => sum + (Number(a.totalSaleTL) || 0), 0);
+    const totalProfit =
+      periodSales.reduce((sum, s) => sum + ((Number(s.totalAmountTL) || 0) - (Number(s.purchaseCostTL) || 0)), 0) +
+      periodAccSales.reduce((sum, a) => sum + ((Number(a.totalSaleTL) || 0) - (Number(a.totalCostTL) || 0)), 0);
 
     const merkezKasa = accounts.find((a) => a.type === 'merkez_kasa') || accounts[0];
     const totalBanks = accounts.filter((a) => a.type !== 'merkez_kasa').reduce((s, a) => s + a.balance, 0);
@@ -82,7 +88,7 @@
       {
         title: `Satış Cirosu (${getPeriodLabel(period)})`,
         value: formatTRY(totalRevenue),
-        sub: `${periodSales.length} satış işlemi`,
+        sub: `${periodSales.length} cihaz • ${periodAccSales.length} aksesuar satışı`,
         accent: 'border-l-4 border-l-emerald-600',
         badge: 'Satışlara Git →',
         onClick: () => onNavigateWithFilter('sales', { period }),
@@ -104,12 +110,22 @@
         onClick: () => onNavigateWithFilter('cari', { tab: 'cards' }),
       },
       {
-        title: 'İade & Kritik Aksesuar',
-        value: `${returns.length} İade • ${lowStockAcc.length} Kritik`,
-        sub: 'Tıklayarak iade listesine git',
+        title: 'Geri Alınan Cihazlar',
+        value: `${returns.length} Cihaz`,
+        sub: 'Tıklayarak geri alım listesine git',
         accent: 'border-l-4 border-l-rose-500',
-        badge: 'İadeleri Gör →',
+        badge: 'Geri Alımları Gör →',
         onClick: () => onNavigateWithFilter('returns', {}),
+      },
+      {
+        title: 'Kritik Stok (Aksesuar)',
+        value: `${lowStockAcc.length} Ürün`,
+        sub: lowStockAcc.length > 0
+          ? `${lowStockAcc.filter((a) => a.stock === 0).length} tükendi • Detay için tıklayın`
+          : 'Tüm aksesuar stokları yeterli',
+        accent: lowStockAcc.length > 0 ? 'border-l-4 border-l-amber-500 bg-amber-50/40' : 'border-l-4 border-l-emerald-500',
+        badge: 'Kritik Stokları Gör →',
+        onClick: () => setCriticalModalOpen(true),
       },
     ];
 
@@ -358,6 +374,85 @@
             })}
           </div>
         </div>
+
+        {/* KRİTİK STOK DETAY MODAL */}
+        <Modal
+          open={criticalModalOpen}
+          onClose={() => setCriticalModalOpen(false)}
+          title={`Kritik Stok Listesi (${lowStockAcc.length} Ürün)`}
+          subtitle="Stok miktarı minimum eşik değerinde veya altında olan aksesuarlar"
+          size="lg"
+        >
+          <div className="space-y-4">
+            {lowStockAcc.length === 0 ? (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 text-center text-sm font-semibold text-emerald-800">
+                ✓ Kritik seviyede aksesuar bulunmuyor. Tüm stoklar yeterli.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
+                    <tr>
+                      <th className="px-3.5 py-2.5 font-semibold">Ürün Adı</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Uyumlu Cihaz</th>
+                      <th className="px-3.5 py-2.5 font-semibold">Kategori</th>
+                      <th className="px-3.5 py-2.5 font-semibold text-center">Kalan / Min</th>
+                      <th className="px-3.5 py-2.5 font-semibold text-right">Durum</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {lowStockAcc
+                      .slice()
+                      .sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0))
+                      .map((a) => (
+                        <tr key={a.id} className="hover:bg-slate-50">
+                          <td className="px-3.5 py-2.5 font-bold text-slate-900">
+                            {a.name}
+                            {a.barcode && <div className="text-[10px] font-mono font-normal text-slate-400">{a.barcode}</div>}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-slate-600">{a.deviceBrand} {a.deviceModel}</td>
+                          <td className="px-3.5 py-2.5">
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">{a.category}</span>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-center font-extrabold">
+                            <span className={a.stock === 0 ? 'text-rose-600' : 'text-amber-700'}>{a.stock}</span>
+                            <span className="text-slate-400 font-normal"> / {a.minStock}</span>
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right">
+                            {a.stock === 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">Tükendi</span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">Kritik</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCriticalModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCriticalModalOpen(false);
+                  onNavigateWithFilter('accessories', { onlyLow: true });
+                }}
+                className="px-4 py-2 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700"
+              >
+                Aksesuarlar Sayfasında Aç →
+              </button>
+            </div>
+          </div>
+        </Modal>
 
         {/* SALE DETAIL MODAL */}
         <Modal

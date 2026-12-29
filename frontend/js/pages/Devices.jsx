@@ -12,6 +12,7 @@
     getSaleMethodLabel,
     formatPhoneTR,
     normalizePhoneDigits,
+    normalizeTcNo,
     findCustomerByPhone,
     DEVICE_REGIONS,
     DEVICE_INVOICE_TYPES,
@@ -32,7 +33,7 @@
     return `${d}.${m}.${y} ${timePart || '00:00'}`;
   }
 
-  function DevicesPage({ category, devices, allDevices, customers, sales = [], returns = [], accounts = [], catalog, initialFilter, onAddDevice, onEditDevice, onQuickAddCustomer, onGoToDataCenter, openAddTrigger }) {
+  function DevicesPage({ category, devices, allDevices, customers, sales = [], returns = [], accounts = [], catalog, initialFilter, onAddDevice, onEditDevice, onQuickAddCustomer, onGoToDataCenter, openAddTrigger, onConsumeTrigger }) {
     const isPhone = category === 'telefon';
     const title = isPhone ? 'Telefonlar' : 'Tabletler';
 
@@ -57,6 +58,7 @@
     const [editingDeviceId, setEditingDeviceId] = useState(null);
     const [quickCustOpen, setQuickCustOpen] = useState(false);
     const [quickCustName, setQuickCustName] = useState('');
+    const [quickCustTc, setQuickCustTc] = useState('');
     const [quickCustPhone, setQuickCustPhone] = useState('');
     const [quickCustType, setQuickCustType] = useState('Bireysel');
     const [quickCustSaving, setQuickCustSaving] = useState(false);
@@ -82,11 +84,13 @@
         }
         const created = onQuickAddCustomer({
           name: quickCustName.trim(),
+          tcNo: normalizeTcNo(quickCustTc),
           phone: formatted,
           type: quickCustType,
         });
         setForm((prev) => ({ ...prev, purchasedFromId: created.id }));
         setQuickCustName('');
+        setQuickCustTc('');
         setQuickCustPhone('');
         setQuickCustType('Bireysel');
         setQuickCustSaving(false);
@@ -99,7 +103,10 @@
     }, [initialFilter]);
 
     useEffect(() => {
-      if (openAddTrigger > 0) setAddOpen(true);
+      if (openAddTrigger > 0) {
+        setAddOpen(true);
+        if (onConsumeTrigger) onConsumeTrigger();
+      }
     }, [openAddTrigger]);
 
     // Form state
@@ -331,12 +338,33 @@
       return { purchases, deviceSales, deviceReturns, timeline };
     }, [detailDevice, allDevices, sales, returns, customers, accounts]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
       e.preventDefault();
       const finalModel = form.model === 'Özel Model...' ? form.customModel.trim() : form.model.trim();
       const finalColor = form.color === 'Özel Renk...' ? form.customColor.trim() : form.color.trim();
       const finalBrand = form.platform === 'iPhone' ? 'Apple' : form.brand.trim();
       if (!finalBrand || !finalModel || !effectiveStockCode || !form.purchasedFromId) return;
+
+      if (window.App.confirm) {
+        const custObj = customers.find((c) => c.id === form.purchasedFromId);
+        const payLabel = form.purchasePaymentAccountId === 'borc'
+          ? 'Müşteriye Borç (Veresiye)'
+          : (accounts.find((a) => a.id === form.purchasePaymentAccountId)?.name || 'Merkez Kasa');
+        const ok = await window.App.confirm({
+          title: editingDeviceId ? 'Cihaz Güncellemesini Onayla' : 'Yeni Cihaz Alışını Onayla',
+          message: editingDeviceId
+            ? 'Cihaz bilgileri güncellenecektir.'
+            : 'Cihaz stoğa eklenecek ve alış bedeli seçili kasa/kart veya cari borç hesabına işlenecektir.',
+          confirmText: editingDeviceId ? 'Güncelle' : 'Stoğa Ekle',
+          details: [
+            { label: 'Cihaz', value: `${finalBrand} ${finalModel} (#${effectiveStockCode})` },
+            { label: 'Alınan Müşteri', value: custObj?.name || '-' },
+            { label: 'Alış Fiyatı', value: formatTRY(form.purchasePriceTL) },
+            { label: 'Ödeme Kaynağı', value: payLabel },
+          ],
+        });
+        if (!ok) return;
+      }
 
       const payload = {
         category,
@@ -933,6 +961,14 @@
                       onChange={(e) => setQuickCustName(e.target.value)}
                       placeholder="Yeni Müşteri Ad Soyad *"
                       className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
+                    />
+                    <input
+                      disabled={quickCustSaving}
+                      value={quickCustTc}
+                      onChange={(e) => setQuickCustTc(normalizeTcNo(e.target.value))}
+                      placeholder="T.C. Kimlik No (11 hane)"
+                      maxLength="11"
+                      className="sm:w-36 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
                     />
                     <input
                       disabled={quickCustSaving}

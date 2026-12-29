@@ -1,6 +1,6 @@
 (function () {
   const { useState, useEffect, useMemo } = React;
-  const { formatTRY, formatNumber, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, isInPeriod, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone, getDaysUntilDueDay } = window.App.Utils;
+  const { formatTRY, parseAmount, normalizeTcNo, formatNumber, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, isInPeriod, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone, getDaysUntilDueDay } = window.App.Utils;
   const { Icon, Spinner, Modal, PeriodFilter } = window.App.Components;
 
   const CARD_COLORS = [
@@ -46,7 +46,7 @@
     const [expenseAccountFilter, setExpenseAccountFilter] = useState('all');
 
     const [custModal, setCustModal] = useState(false);
-    const [custForm, setCustForm] = useState({ name: '', phone: '', type: 'Bireysel', note: '' });
+    const [custForm, setCustForm] = useState({ name: '', tcNo: '', phone: '', type: 'Bireysel', note: '' });
     const [custSaving, setCustSaving] = useState(false);
     const [custError, setCustError] = useState('');
 
@@ -129,6 +129,25 @@
       eftFeeTL: initialFromAcc?.defaultEftFee || 0,
       note: '',
     });
+
+    // Keep virmanForm accounts & default EFT fee synced when cards are added/edited/deleted
+    useEffect(() => {
+      if (activeAccounts.length === 0) return;
+      setVirmanForm((prev) => {
+        const fromExists = activeAccounts.some((a) => a.id === prev.fromAccountId);
+        const toExists = activeAccounts.some((a) => a.id === prev.toAccountId);
+        let nextFrom = fromExists ? prev.fromAccountId : (activeAccounts[1]?.id || activeAccounts[0]?.id || '');
+        let nextTo = toExists ? prev.toAccountId : (activeAccounts[0]?.id || '');
+        if (nextFrom === nextTo && activeAccounts.length > 1) {
+          const other = activeAccounts.find((a) => a.id !== nextFrom);
+          if (other) nextTo = other.id;
+        }
+        const fromAcc = activeAccounts.find((a) => a.id === nextFrom);
+        const nextEft = fromExists ? prev.eftFeeTL : (fromAcc?.defaultEftFee || 0);
+        if (nextFrom === prev.fromAccountId && nextTo === prev.toAccountId && nextEft === prev.eftFeeTL) return prev;
+        return { ...prev, fromAccountId: nextFrom, toAccountId: nextTo, eftFeeTL: nextEft };
+      });
+    }, [activeAccounts]);
 
     const expenseTypes = catalog?.expenseTypes || [];
     const [expenseForm, setExpenseForm] = useState({
@@ -342,10 +361,71 @@
         }
       });
 
-      // 4. Geri Alım / İade Ödemeleri (Merkez Kasa veya ilgili Banka/POS kartı)
+      // 4. Geri Alım / İade Ödemeleri (Merkez Kasa veya ilgili Banka/POS kartı — çok parçalı & eski format)
       returns.forEach((r) => {
         const dev = getDevice(r.deviceId);
         const devLabel = dev ? `${dev.brand} ${dev.model}` : 'Cihaz';
+        if (r.settlement) {
+          const s = r.settlement;
+          if (isMerkez) {
+            const cashOut = (s.cashItems || []).reduce((sum, x) => sum + (Number(x.totalTL) || 0), 0);
+            if (cashOut > 0) {
+              items.push({
+                id: `ret-scash-${r.id}`,
+                date: r.date,
+                kind: 'iade',
+                kindLabel: 'Cihaz Geri Alım (Nakit)',
+                direction: 'out',
+                amountTL: cashOut,
+                title: `${getCustomerName(r.customerId)} — ${devLabel}`,
+                detail: `${r.returnMethod}${r.reason ? ` • ${r.reason}` : ''}`,
+              });
+            }
+            const diffCashIn = (s.incomingDiffItems || []).filter((x) => x.method !== 'kart').reduce((sum, x) => sum + (Number(x.amountTL) || 0), 0);
+            if (diffCashIn > 0) {
+              items.push({
+                id: `ret-sdiff-in-${r.id}`,
+                date: r.date,
+                kind: 'iade',
+                kindLabel: 'Değişim Fark Girişi',
+                direction: 'in',
+                amountTL: diffCashIn,
+                title: `${getCustomerName(r.customerId)} — ${devLabel}`,
+                detail: 'Cihaz değişimi fark tahsilatı (Nakit)',
+              });
+            }
+          } else {
+            (s.cardItems || []).forEach((ci, idx) => {
+              if (ci.accountId === acc.id && Number(ci.amountTL) > 0) {
+                items.push({
+                  id: `ret-scard-${r.id}-${idx}`,
+                  date: r.date,
+                  kind: 'iade',
+                  kindLabel: 'Geri Alım (Kart İade)',
+                  direction: 'out',
+                  amountTL: Number(ci.amountTL),
+                  title: `${getCustomerName(r.customerId)} — ${devLabel}`,
+                  detail: `${r.returnMethod}${r.reason ? ` • ${r.reason}` : ''}`,
+                });
+              }
+            });
+            (s.incomingDiffItems || []).forEach((inc, idx) => {
+              if (inc.method === 'kart' && inc.accountId === acc.id && Number(inc.amountTL) > 0) {
+                items.push({
+                  id: `ret-sdiff-card-${r.id}-${idx}`,
+                  date: r.date,
+                  kind: 'iade',
+                  kindLabel: 'Değişim Fark Girişi',
+                  direction: 'in',
+                  amountTL: Number(inc.amountTL),
+                  title: `${getCustomerName(r.customerId)} — ${devLabel}`,
+                  detail: 'Cihaz değişimi fark tahsilatı (Kart)',
+                });
+              }
+            });
+          }
+          return;
+        }
         if (isMerkez && r.returnMethod && r.returnMethod.includes('Merkez Kasa') && r.amountTL > 0) {
           items.push({
             id: `ret-cash-${r.id}`,
@@ -482,11 +562,12 @@
         }
         onAddCustomer({
           name: custForm.name.trim(),
+          tcNo: normalizeTcNo(custForm.tcNo),
           phone: formatted,
           type: custForm.type,
           note: custForm.note.trim(),
         });
-        setCustForm({ name: '', phone: '', type: 'Bireysel', note: '' });
+        setCustForm({ name: '', tcNo: '', phone: '', type: 'Bireysel', note: '' });
         setCustSaving(false);
         setCustModal(false);
       }, 450);
@@ -553,11 +634,27 @@
       setCardModal(false);
     };
 
-    const handleVirmanSubmit = (e) => {
+    const handleVirmanSubmit = async (e) => {
       e.preventDefault();
-      const amt = Number(virmanForm.amountTL) || 0;
-      const eft = Number(virmanForm.eftFeeTL) || 0;
+      const amt = parseAmount(virmanForm.amountTL);
+      const eft = parseAmount(virmanForm.eftFeeTL);
       if (!virmanForm.fromAccountId || !virmanForm.toAccountId || virmanForm.fromAccountId === virmanForm.toAccountId || amt <= 0) return;
+      const totalOut = Math.round((amt + eft) * 100) / 100;
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Virman İşlemini Onayla',
+          message: 'Çıkış hesabından transfer tutarı ve EFT ücreti birlikte düşülecektir.',
+          confirmText: 'Virmanı Onayla',
+          details: [
+            { label: 'Çıkış Hesabı', value: getAccountName(virmanForm.fromAccountId) },
+            { label: 'Giriş Hesabı', value: getAccountName(virmanForm.toAccountId) },
+            { label: 'Transfer Tutarı', value: formatTRY(amt) },
+            { label: 'EFT Ücreti', value: eft > 0 ? `-${formatFeeTL(eft)}` : '0 ₺' },
+            { label: 'Çıkıştan Düşecek Toplam', value: formatTRY(totalOut) },
+          ],
+        });
+        if (!ok) return;
+      }
       onCreateVirman({
         fromAccountId: virmanForm.fromAccountId,
         toAccountId: virmanForm.toAccountId,
@@ -568,10 +665,24 @@
       setVirmanForm((v) => ({ ...v, amountTL: '', note: '' }));
     };
 
-    const handleExpenseSubmit = (e) => {
+    const handleExpenseSubmit = async (e) => {
       e.preventDefault();
-      const amt = Number(expenseForm.amountTL) || 0;
+      const amt = parseAmount(expenseForm.amountTL);
       if (!expenseForm.expenseType || !expenseForm.accountId || amt <= 0) return;
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Gider Kaydını Onayla',
+          message: 'Girilen tutar seçili hesap/kart bakiyesinden düşülecektir.',
+          confirmText: 'Gideri Kaydet',
+          tone: 'rose',
+          details: [
+            { label: 'Gider Türü', value: expenseForm.expenseType },
+            { label: 'Ödeme Hesabı', value: getAccountName(expenseForm.accountId) },
+            { label: 'Tutar', value: `-${formatTRY(amt)}` },
+          ],
+        });
+        if (!ok) return;
+      }
       onCreateExpense({
         expenseType: expenseForm.expenseType,
         accountId: expenseForm.accountId,
@@ -997,6 +1108,18 @@
                   Virmanı Gerçekleştir
                 </button>
               </form>
+              {(parseAmount(virmanForm.amountTL) > 0 || parseAmount(virmanForm.eftFeeTL) > 0) && (
+                <div className="mt-3 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs flex flex-wrap items-center justify-between gap-2 text-amber-950">
+                  <span>
+                    <strong>{getAccountName(virmanForm.fromAccountId)}</strong> hesabından düşecek toplam:{' '}
+                    <strong>{formatTRY(parseAmount(virmanForm.amountTL) + parseAmount(virmanForm.eftFeeTL))}</strong>
+                    {parseAmount(virmanForm.eftFeeTL) > 0 ? ` (${formatTRY(parseAmount(virmanForm.amountTL))} + ${formatFeeTL(parseAmount(virmanForm.eftFeeTL))} EFT)` : ''}
+                  </span>
+                  <span className="font-bold text-emerald-700">
+                    {getAccountName(virmanForm.toAccountId)} giriş: +{formatTRY(parseAmount(virmanForm.amountTL))}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Ay Sonu Karşılaştırmalı Tablo */}
@@ -1548,9 +1671,23 @@
                 ⚠ {custError}
               </div>
             )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Ad Soyad / Firma Ünvanı *</label>
-              <input required disabled={custSaving} value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl disabled:bg-slate-100" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ad Soyad / Firma Ünvanı *</label>
+                <input required disabled={custSaving} value={custForm.name} onChange={(e) => setCustForm({ ...custForm, name: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl disabled:bg-slate-100" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">T.C. Kimlik No (11 Hane)</label>
+                <input
+                  disabled={custSaving}
+                  value={custForm.tcNo}
+                  onChange={(e) => setCustForm({ ...custForm, tcNo: normalizeTcNo(e.target.value) })}
+                  placeholder="Örn: 12345678901"
+                  maxLength="11"
+                  inputMode="numeric"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl disabled:bg-slate-100"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

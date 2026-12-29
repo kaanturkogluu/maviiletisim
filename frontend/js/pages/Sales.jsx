@@ -15,6 +15,7 @@
     getBatteryBadgeClass,
     formatPhoneTR,
     normalizePhoneDigits,
+    normalizeTcNo,
     findCustomerByPhone,
   } = window.App.Utils;
   const { Icon, Spinner, LoadingBanner, Modal, Select2, PeriodFilter, CurrencyAmountInput } = window.App.Components;
@@ -60,6 +61,7 @@
 
   function SalesPage({
     sales,
+    accessorySales = [],
     devices,
     accessories = [],
     returns = [],
@@ -68,17 +70,21 @@
     catalog,
     initialFilter,
     openNewTrigger,
+    onConsumeTrigger,
     onCreateSale,
     onEditSale,
     onQuickAddCustomer,
   }) {
     const [period, setPeriod] = useState(initialFilter?.period || 'monthly');
+    const [typeFilter, setTypeFilter] = useState('all'); // all | device | accessory
     const [methodFilter, setMethodFilter] = useState('all');
     const [modalOpen, setModalOpen] = useState(false);
     const [editingSaleId, setEditingSaleId] = useState(null);
     const [detailSale, setDetailSale] = useState(null);
+    const [detailAccSale, setDetailAccSale] = useState(null);
     const [quickCustOpen, setQuickCustOpen] = useState(false);
     const [quickCustName, setQuickCustName] = useState('');
+    const [quickCustTc, setQuickCustTc] = useState('');
     const [quickCustPhone, setQuickCustPhone] = useState('');
     const [quickCustType, setQuickCustType] = useState('Bireysel');
     const [quickCustSaving, setQuickCustSaving] = useState(false);
@@ -120,7 +126,10 @@
     }, [initialFilter]);
 
     useEffect(() => {
-      if (openNewTrigger > 0) openNewModal();
+      if (openNewTrigger > 0) {
+        openNewModal();
+        if (onConsumeTrigger) onConsumeTrigger();
+      }
     }, [openNewTrigger]);
 
     const inStockDevices = useMemo(() => devices.filter((d) => d.status === 'Stokta'), [devices]);
@@ -308,12 +317,33 @@
     }, [cashItems.length, cardItems.length, tradeIns.length, totalCashTL, totalCardTL]);
 
     const filteredSales = useMemo(() => {
+      if (typeFilter === 'accessory') return [];
       return sales.filter((s) => {
         if (!isInPeriod(s.date, period)) return false;
         if (methodFilter !== 'all' && s.method !== methodFilter) return false;
         return true;
       });
-    }, [sales, period, methodFilter]);
+    }, [sales, period, methodFilter, typeFilter]);
+
+    const filteredAccessorySales = useMemo(() => {
+      if (typeFilter === 'device') return [];
+      return (accessorySales || []).filter((as) => {
+        if (as.isGift) return false;
+        if (!isInPeriod(as.date, period)) return false;
+        if (methodFilter !== 'all') {
+          if (methodFilter === 'nakit' && as.paymentMethod !== 'nakit') return false;
+          if (methodFilter === 'kart' && as.paymentMethod !== 'kart') return false;
+          if (methodFilter !== 'nakit' && methodFilter !== 'kart') return false;
+        }
+        return true;
+      });
+    }, [accessorySales, period, methodFilter, typeFilter]);
+
+    const combinedSalesRows = useMemo(() => {
+      const devRows = filteredSales.map((s) => ({ kind: 'device', date: s.date, id: s.id, data: s }));
+      const accRows = filteredAccessorySales.map((as) => ({ kind: 'accessory', date: as.date, id: as.id, data: as }));
+      return [...devRows, ...accRows].sort((a, b) => new Date(b.date) - new Date(a.date));
+    }, [filteredSales, filteredAccessorySales]);
 
     const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
     const getDevice = (id) => devices.find((d) => d.id === id);
@@ -413,11 +443,13 @@
         }
         const created = onQuickAddCustomer({
           name: quickCustName.trim(),
+          tcNo: normalizeTcNo(quickCustTc),
           phone: formatted,
           type: quickCustType,
         });
         setCustomerId(created.id);
         setQuickCustName('');
+        setQuickCustTc('');
         setQuickCustPhone('');
         setQuickCustType('Bireysel');
         setQuickCustSaving(false);
@@ -425,12 +457,32 @@
       }, 450);
     };
 
-    const handleFinalSubmit = (e) => {
+    const handleFinalSubmit = async (e) => {
       e.preventDefault();
       if (!canSubmitSale) return;
 
       const primaryCash = cashItems[0] || { currency: 'TL', qty: 0, rate: 0, totalTL: 0 };
       const primaryCard = cardItems[0] || { accountId: '', amountTL: 0 };
+      const soldDev = devices.find((d) => d.id === deviceId);
+      const custObj = customers.find((c) => c.id === customerId);
+
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: editingSaleId ? 'Satış Güncellemesini Onayla' : 'Satışı Onayla',
+          message: editingSaleId
+            ? 'Satış bilgileri ve ilgili kasa/kart bakiyeleri güncellenecek.'
+            : 'Cihaz satıldı olarak işaretlenecek ve ödeme kalemleri kasaya/kartlara işlenecek.',
+          confirmText: editingSaleId ? 'Güncellemeyi Onayla' : 'Satışı Tamamla',
+          tone: 'emerald',
+          details: [
+            { label: 'Müşteri', value: custObj?.name || '-' },
+            { label: 'Cihaz', value: soldDev ? `${soldDev.brand} ${soldDev.model} (#${soldDev.stockCode})` : '-' },
+            { label: 'Yöntem', value: derivedMethodDisplay },
+            { label: 'Toplam Tutar', value: formatTRY(computedTotalTL) },
+          ],
+        });
+        if (!ok) return;
+      }
 
       const tradeInDevices = tradeIns.map((t) => {
         const sc = generateStockCode(t.imei, devices);
@@ -481,8 +533,12 @@
       setModalOpen(false);
     };
 
-    const totalRevenue = filteredSales.reduce((s, x) => s + x.totalAmountTL, 0);
-    const totalProfit = filteredSales.reduce((s, x) => s + (x.totalAmountTL - x.purchaseCostTL), 0);
+    const totalRevenue =
+      filteredSales.reduce((s, x) => s + (Number(x.totalAmountTL) || 0), 0) +
+      filteredAccessorySales.reduce((s, x) => s + (Number(x.totalSaleTL) || 0), 0);
+    const totalProfit =
+      filteredSales.reduce((s, x) => s + ((Number(x.totalAmountTL) || 0) - (Number(x.purchaseCostTL) || 0)), 0) +
+      filteredAccessorySales.reduce((s, x) => s + ((Number(x.totalSaleTL) || 0) - (Number(x.totalCostTL) || 0)), 0);
 
     return (
       <div className="space-y-4">
@@ -490,6 +546,24 @@
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <PeriodFilter value={period} onChange={setPeriod} />
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+              {[
+                { id: 'all', label: 'Tümü' },
+                { id: 'device', label: 'Cihaz' },
+                { id: 'accessory', label: 'Aksesuar' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTypeFilter(t.id)}
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition ${
+                    typeFilter === t.id ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <select
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
@@ -516,7 +590,12 @@
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] text-slate-500 font-semibold">Satış Adedi</div>
-            <div className="text-xl font-extrabold text-slate-900 mt-1">{filteredSales.length}</div>
+            <div className="text-xl font-extrabold text-slate-900 mt-1">
+              {combinedSalesRows.length}
+              <span className="text-xs font-medium text-slate-500 ml-1.5">
+                ({filteredSales.length} cihaz • {filteredAccessorySales.length} aksesuar)
+              </span>
+            </div>
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-3.5">
             <div className="text-[11px] text-slate-500 font-semibold">Toplam Ciro</div>
@@ -531,14 +610,14 @@
         {/* SALES TABLE */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 text-xs text-slate-500">
-            Satıra <strong>çift tıklayarak</strong> cihazın kimden/kaça/nasıl alındığını görebilir, <strong>Düzenle</strong> ile satışı güncelleyebilirsiniz.
+            Satıra <strong>çift tıklayarak</strong> alışveriş özetini görebilir, cihaz satışlarında <strong>Düzenle</strong> ile güncelleme yapabilirsiniz.
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Tarih</th>
-                  <th className="px-4 py-3 font-semibold">Cihaz & Alış Kaynağı</th>
+                  <th className="px-4 py-3 font-semibold">Ürün / Cihaz & Alış Kaynağı</th>
                   <th className="px-4 py-3 font-semibold">Müşteri</th>
                   <th className="px-4 py-3 font-semibold">Satış Yöntemi & Ödeme Detayı</th>
                   <th className="px-4 py-3 font-semibold text-right">Satış</th>
@@ -547,7 +626,54 @@
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredSales.map((s) => {
+                {combinedSalesRows.map((row) => {
+                  if (row.kind === 'accessory') {
+                    const as = row.data;
+                    const profit = (Number(as.totalSaleTL) || 0) - (Number(as.totalCostTL) || 0);
+                    return (
+                      <tr
+                        key={`acc-${as.id}`}
+                        onDoubleClick={() => setDetailAccSale(as)}
+                        onClick={() => { if (window.innerWidth < 768) setDetailAccSale(as); }}
+                        className="clickable-row bg-emerald-50/20"
+                      >
+                        <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{formatDateTimeTR(as.date)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              Aksesuar
+                            </span>
+                            <span className="font-semibold text-slate-900">{as.accessoryName} (×{as.qty})</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {as.category} • {as.deviceModel || 'Evrensel'} • Maliyet: {formatTRY(as.totalCostTL)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-800">{getCustomerName(as.customerId)}</td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {as.paymentMethod === 'kart' ? 'Kart / POS' : 'Nakit'}
+                          </span>
+                          <div className="text-[11px] text-slate-500 mt-1">
+                            {as.paymentMethod === 'kart' ? getAccountName(as.accountId) : 'Merkez Kasa'}
+                            {as.note ? ` • ${as.note}` : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-slate-900">{formatTRY(as.totalSaleTL)}</td>
+                        <td className="px-4 py-3 text-right font-bold text-emerald-600">+{formatTRY(profit)}</td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setDetailAccSale(as); }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                          >
+                            Detay
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  const s = row.data;
                   const dev = getDevice(s.deviceId);
                   const profit = s.totalAmountTL - s.purchaseCostTL;
                   return (
@@ -588,13 +714,46 @@
                     </tr>
                   );
                 })}
-                {filteredSales.length === 0 && (
+                {combinedSalesRows.length === 0 && (
                   <tr><td colSpan="7" className="px-4 py-8 text-center text-slate-400">Satış kaydı bulunamadı.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
         </div>
+
+        {/* AKSESUAR SATIŞI DETAY MODAL */}
+        <Modal
+          open={!!detailAccSale}
+          onClose={() => setDetailAccSale(null)}
+          title="Aksesuar Satışı Özeti"
+          subtitle={detailAccSale ? formatDateTimeTR(detailAccSale.date) : ''}
+          size="md"
+        >
+          {detailAccSale && (
+            <div className="space-y-4 text-xs">
+              <div className="bg-emerald-900 text-white rounded-2xl p-4 flex items-center justify-between gap-3">
+                <div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15">Aksesuar Satışı</span>
+                  <div className="text-base font-extrabold mt-1">{detailAccSale.accessoryName}</div>
+                  <div className="text-emerald-200">{detailAccSale.category} • {detailAccSale.deviceModel || 'Evrensel'}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] uppercase text-emerald-200">Toplam Satış</div>
+                  <div className="text-lg font-extrabold">{formatTRY(detailAccSale.totalSaleTL)}</div>
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+                <div className="flex justify-between"><span className="text-slate-500">Müşteri:</span><span className="font-bold text-slate-900">{getCustomerName(detailAccSale.customerId)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Adet × Birim Fiyat:</span><span className="font-bold text-slate-900">{detailAccSale.qty} × {formatTRY(detailAccSale.unitSaleTL)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Toplam Maliyet:</span><span className="font-semibold text-slate-700">{formatTRY(detailAccSale.totalCostTL)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Net Kâr:</span><span className="font-extrabold text-emerald-600">+{formatTRY((detailAccSale.totalSaleTL || 0) - (detailAccSale.totalCostTL || 0))}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Tahsilat:</span><span className="font-bold text-brand-700">{detailAccSale.paymentMethod === 'kart' ? getAccountName(detailAccSale.accountId) : 'Nakit (Merkez Kasa)'}</span></div>
+                {detailAccSale.note && <div className="pt-1 border-t border-slate-200 text-slate-600"><strong>Not:</strong> {detailAccSale.note}</div>}
+              </div>
+            </div>
+          )}
+        </Modal>
 
         {/* NEW / EDIT SALE 2-STEP DYNAMIC MODAL */}
         <Modal
@@ -706,6 +865,14 @@
                         onChange={(e) => setQuickCustName(e.target.value)}
                         placeholder="Yeni Müşteri Ad Soyad *"
                         className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
+                      />
+                      <input
+                        disabled={quickCustSaving}
+                        value={quickCustTc}
+                        onChange={(e) => setQuickCustTc(normalizeTcNo(e.target.value))}
+                        placeholder="T.C. Kimlik No (11 hane)"
+                        maxLength="11"
+                        className="sm:w-36 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg disabled:bg-slate-100"
                       />
                       <input
                         disabled={quickCustSaving}

@@ -171,8 +171,12 @@
   function PeriodFilter({ value, onChange }) {
     const isCustom = typeof value === 'object' && value?.type === 'custom';
     const activeId = isCustom ? 'custom' : value;
-    const startVal = isCustom ? (value.start || '') : '2026-12-01';
-    const endVal = isCustom ? (value.end || '') : '2026-12-28';
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const monthStartStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    const startVal = isCustom ? (value.start || '') : monthStartStr;
+    const endVal = isCustom ? (value.end || '') : todayStr;
 
     const options = [
       { id: 'daily', label: 'Günlük' },
@@ -534,12 +538,75 @@
     );
   }
 
+  function ConfirmModal({ open, title, message, details = [], confirmText = 'Evet, Onayla', cancelText = 'Vazgeç', tone = 'brand', onConfirm, onCancel }) {
+    if (!open) return null;
+    const btnCls =
+      tone === 'rose'
+        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+        : tone === 'emerald'
+        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+        : 'bg-brand-600 hover:bg-brand-700 text-white';
+    const badgeCls =
+      tone === 'rose'
+        ? 'bg-rose-100 text-rose-700'
+        : tone === 'emerald'
+        ? 'bg-emerald-100 text-emerald-700'
+        : 'bg-brand-100 text-brand-700';
+
+    return (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="p-5 space-y-3">
+            <div className="flex items-start gap-3">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-extrabold text-lg ${badgeCls}`}>
+                {tone === 'rose' ? '!' : '✓'}
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-slate-900">{title || 'İşlemi Onayla'}</h3>
+                {message && <p className="text-xs sm:text-sm text-slate-600 mt-1">{message}</p>}
+              </div>
+            </div>
+
+            {Array.isArray(details) && details.length > 0 && (
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-xs">
+                {details.map((row, idx) => (
+                  <div key={idx} className="flex items-start justify-between gap-2">
+                    <span className="text-slate-500">{row.label}:</span>
+                    <span className="font-bold text-slate-900 text-right">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            >
+              {cancelText}
+            </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              className={`px-5 py-2 text-xs font-bold rounded-xl shadow-xs transition ${btnCls}`}
+            >
+              {confirmText}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   window.App.Components = {
     NAV_ITEMS,
     Icon,
     Spinner,
     LoadingBanner,
     Modal,
+    ConfirmModal,
     Select2,
     PeriodFilter,
     CurrencyAmountInput,

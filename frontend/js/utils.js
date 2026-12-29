@@ -38,8 +38,20 @@
     return new Intl.NumberFormat('tr-TR', {
       style: 'currency',
       currency: 'TRY',
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(num);
+  }
+
+  function parseAmount(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    const cleaned = String(val ?? '').trim().replace(',', '.');
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function normalizeTcNo(raw) {
+    return String(raw || '').replace(/\D/g, '').slice(0, 11);
   }
 
   function formatNumber(val, decimals = 2) {
@@ -116,7 +128,8 @@
   // Calculate remaining warranty for iPhones/iPads
   function calcRemainingWarranty(endDateStr) {
     if (!endDateStr) return { text: 'Garanti Yok', days: -1, status: 'none' };
-    const today = new Date('2026-12-26T00:00:00');
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const end = new Date(endDateStr + 'T00:00:00');
     const diffDays = Math.ceil((end - today) / (1000 * 60 * 60 * 24));
     if (diffDays < 0) return { text: 'Garantisi Bitmiş', days: diffDays, status: 'expired' };
@@ -127,8 +140,11 @@
     return { text, days: diffDays, status: diffDays <= 45 ? 'warning' : 'active' };
   }
 
-  // Reference "today" matches the mock data date (2026-12-28)
-  const REF_TODAY = new Date('2026-12-28T23:59:59');
+  function getLocalTodayISO() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
 
   function isInPeriod(dateStr, period) {
     if (!period || period === 'all') return true;
@@ -142,17 +158,29 @@
         if (!isNaN(startD.getTime()) && d < startD) return false;
       }
       if (period.end) {
-        const endD = new Date(period.end + 'T23:59:59');
+        const endD = new Date(period.end + 'T23:59:59.999');
         if (!isNaN(endD.getTime()) && d > endD) return false;
       }
       return true;
     }
 
-    const diffMs = REF_TODAY - d;
-    const diffDays = diffMs / (1000 * 60 * 60 * 24);
-    if (period === 'daily') return diffDays >= 0 && diffDays < 3;
-    if (period === 'weekly') return diffDays >= 0 && diffDays <= 7.5;
-    if (period === 'monthly') return diffDays >= 0 && diffDays <= 31;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+    if (period === 'daily') {
+      return d >= startOfToday && d <= endOfToday;
+    }
+    if (period === 'weekly') {
+      const startOfWeek = new Date(startOfToday);
+      startOfWeek.setDate(startOfWeek.getDate() - 6);
+      return d >= startOfWeek && d <= endOfToday;
+    }
+    if (period === 'monthly') {
+      const startOfMonthRange = new Date(startOfToday);
+      startOfMonthRange.setDate(startOfMonthRange.getDate() - 29);
+      return d >= startOfMonthRange && d <= endOfToday;
+    }
     return true;
   }
 
@@ -250,6 +278,9 @@
     DEVICE_REGIONS,
     DEVICE_INVOICE_TYPES,
     formatTRY,
+    parseAmount,
+    normalizeTcNo,
+    getLocalTodayISO,
     formatNumber,
     formatDateTR,
     formatDateTimeTR,

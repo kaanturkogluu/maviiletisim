@@ -154,13 +154,32 @@
     );
   }
 
-  function SettingsPage({ onExportBackup, onResetAllData, securityPin = '1234', onChangeSecurityPin }) {
+  function SettingsPage({ onExportBackup, onImportBackup, onResetAllData, securityPin = '1234', onChangeSecurityPin }) {
     const [shopName, setShopName] = useState('Mavi İletişim');
     const [phone, setPhone] = useState('0532 000 00 00');
     const [address, setAddress] = useState('Merkez Şube — İstanbul');
     const [pinVal, setPinVal] = useState(securityPin);
     const [saved, setSaved] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
+    const [importStatus, setImportStatus] = useState(null);
+    const fileInputRef = React.useRef(null);
+
+    const handleFileUpload = (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !onImportBackup) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          const res = onImportBackup(parsed);
+          setImportStatus(res);
+        } catch (err) {
+          setImportStatus({ ok: false, message: 'Geçersiz JSON dosyası: ' + err.message });
+        }
+      };
+      reader.readAsText(file, 'UTF-8');
+      e.target.value = '';
+    };
 
     const handleSave = (e) => {
       e.preventDefault();
@@ -210,39 +229,55 @@
               <div>• <strong>Döviz & Altın:</strong> TL, USD, EUR ve Altın (gr) için manuel kur ve manuel adet girişi aktiftir.</div>
             </div>
 
+            {importStatus && (
+              <div className={`rounded-xl p-3 text-xs font-semibold border ${importStatus.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                {importStatus.ok ? '✓ ' : '⚠ '}{importStatus.message}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={onExportBackup} className="px-4 py-2 text-xs font-semibold rounded-xl border border-brand-200 text-brand-700 bg-brand-50 hover:bg-brand-100">
                   JSON Yedek İndir
                 </button>
-                {onResetAllData && (
-                  confirmReset ? (
-                    <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-xl">
-                      <span className="text-[11px] font-bold text-rose-700">Emin misin?</span>
-                      <button
-                        type="button"
-                        onClick={() => { onResetAllData(); setConfirmReset(false); }}
-                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-rose-600 text-white hover:bg-rose-700"
-                      >
-                        Evet, Sıfırla
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmReset(false)}
-                        className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-200 text-slate-600"
-                      >
-                        Vazgeç
-                      </button>
-                    </div>
-                  ) : (
+                {onImportBackup && (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleFileUpload}
+                      className="hidden"
+                    />
                     <button
                       type="button"
-                      onClick={() => setConfirmReset(true)}
-                      className="px-4 py-2 text-xs font-semibold rounded-xl border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-4 py-2 text-xs font-bold rounded-xl border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
                     >
-                      Tüm Verileri Sıfırla
+                      JSON Yedek Yükle (İçe Aktar)
                     </button>
-                  )
+                  </>
+                )}
+                {onResetAllData && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (window.App.confirm) {
+                        const ok = await window.App.confirm({
+                          title: 'Tüm Verileri Sıfırla',
+                          message: 'Sistemdeki tüm cihazlar, müşteriler, satışlar, kartlar ve loglar kalıcı olarak silinecek!',
+                          confirmText: 'Evet, Tümünü Sıfırla',
+                          tone: 'rose',
+                        });
+                        if (ok) onResetAllData();
+                      } else {
+                        onResetAllData();
+                      }
+                    }}
+                    className="px-4 py-2 text-xs font-semibold rounded-xl border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100"
+                  >
+                    Tüm Verileri Sıfırla
+                  </button>
                 )}
               </div>
               <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700">

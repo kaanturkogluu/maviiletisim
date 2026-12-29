@@ -3,7 +3,7 @@
   const { formatTRY } = window.App.Utils;
   const { Icon, Spinner, Modal, Select2 } = window.App.Components;
 
-  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, onUpdateStock, onAddAccessory, onSellAccessory, openSellTrigger = 0 }) {
+  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const bankAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type === 'banka'), [accounts]);
     const [search, setSearch] = useState('');
@@ -33,18 +33,40 @@
     };
 
     React.useEffect(() => {
-      if (openSellTrigger > 0) openSellModal(null);
+      if (openSellTrigger > 0) {
+        openSellModal(null);
+        if (onConsumeTrigger) onConsumeTrigger();
+      }
     }, [openSellTrigger]);
 
-    const handleSellSubmit = (e) => {
+    const handleSellSubmit = async (e) => {
       e.preventDefault();
       if (!sellForm.accessoryId || !sellForm.customerId || !(Number(sellForm.qty) > 0)) return;
       if (sellForm.paymentMethod === 'kart' && !sellForm.accountId) return;
+      const accItem = accessories.find((a) => a.id === sellForm.accessoryId);
+      const cust = customers.find((c) => c.id === sellForm.customerId);
+      const qty = Number(sellForm.qty) || 1;
+      const total = qty * (Number(sellForm.unitSaleTL) || 0);
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Aksesuar Satışını Onayla',
+          message: 'Aksesuar stoktan düşülüp kasa/kart bakiyesine işlenecek.',
+          confirmText: 'Satışı Onayla',
+          tone: 'emerald',
+          details: [
+            { label: 'Ürün', value: `${accItem?.name || '-'} (×${qty})` },
+            { label: 'Müşteri', value: cust?.name || '-' },
+            { label: 'Ödeme', value: sellForm.paymentMethod === 'kart' ? (accounts.find((a) => a.id === sellForm.accountId)?.name || 'Kart') : 'Nakit (Merkez Kasa)' },
+            { label: 'Toplam Tutar', value: formatTRY(total) },
+          ],
+        });
+        if (!ok) return;
+      }
       if (onSellAccessory) {
         onSellAccessory({
           accessoryId: sellForm.accessoryId,
           customerId: sellForm.customerId,
-          qty: Number(sellForm.qty) || 1,
+          qty,
           unitSaleTL: Number(sellForm.unitSaleTL) || 0,
           paymentMethod: sellForm.paymentMethod,
           accountId: sellForm.paymentMethod === 'kart' ? sellForm.accountId : '',
@@ -54,7 +76,13 @@
       setSellModalOpen(false);
     };
     const [searchLoading, setSearchLoading] = useState(false);
-    const [onlyLow, setOnlyLow] = useState(false);
+    const [onlyLow, setOnlyLow] = useState(!!initialFilter?.onlyLow);
+
+    React.useEffect(() => {
+      if (initialFilter && typeof initialFilter.onlyLow === 'boolean') {
+        setOnlyLow(initialFilter.onlyLow);
+      }
+    }, [initialFilter]);
 
     React.useEffect(() => {
       if (!search.trim()) { setSearchLoading(false); return; }
@@ -173,13 +201,28 @@
       });
     }, [catalog, form.devicePlatform, selectedBrandObj]);
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
       e.preventDefault();
       if (!form.name.trim()) return;
       const plat = form.devicePlatform;
       const brand = plat === 'Evrensel' ? 'Evrensel' : (form.deviceBrand || 'Diğer');
       const model = plat === 'Evrensel' ? 'Tüm Cihazlar' : (form.deviceModel || 'Genel');
       const groupKey = `${plat}|${brand}|${model}`;
+
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Yeni Aksesuar Kaydını Onayla',
+          message: 'Aksesuar stoğa eklenecek.',
+          confirmText: 'Kaydet',
+          details: [
+            { label: 'Ürün', value: form.name.trim() },
+            { label: 'Uyumlu Cihaz', value: `${brand} ${model}` },
+            { label: 'Kategori / Stok', value: `${form.category} • ${Number(form.stock) || 0} adet` },
+            { label: 'Alış / Satış', value: `${formatTRY(form.purchasePrice)} / ${formatTRY(form.salePrice)}` },
+          ],
+        });
+        if (!ok) return;
+      }
 
       onAddAccessory({
         id: 'acc-' + Date.now(),
