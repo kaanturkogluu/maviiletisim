@@ -163,6 +163,42 @@
     const [confirmReset, setConfirmReset] = useState(false);
     const [importStatus, setImportStatus] = useState(null);
     const fileInputRef = React.useRef(null);
+    const [pwdForm, setPwdForm] = useState({ current: '', next: '', confirm: '' });
+    const [pwdMsg, setPwdMsg] = useState(null);
+    const [pwdSaving, setPwdSaving] = useState(false);
+
+    const handlePasswordChange = async (e) => {
+      e.preventDefault();
+      if (pwdForm.next.length < 6) {
+        setPwdMsg({ ok: false, text: 'Yeni şifre en az 6 karakter olmalıdır.' });
+        return;
+      }
+      if (pwdForm.next !== pwdForm.confirm) {
+        setPwdMsg({ ok: false, text: 'Yeni şifre ve tekrarı eşleşmiyor.' });
+        return;
+      }
+      setPwdSaving(true);
+      setPwdMsg(null);
+      try {
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/api/auth/change-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+          body: JSON.stringify({ current_password: pwdForm.current, new_password: pwdForm.next }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPwdMsg({ ok: false, text: data.message || 'Şifre değiştirilemedi.' });
+        } else {
+          setPwdMsg({ ok: true, text: data.message || 'Giriş şifresi güncellendi.' });
+          setPwdForm({ current: '', next: '', confirm: '' });
+        }
+      } catch (err) {
+        setPwdMsg({ ok: false, text: 'Sunucu bağlantı hatası.' });
+      }
+      setPwdSaving(false);
+    };
 
     const handleFileUpload = (e) => {
       const file = e.target.files?.[0];
@@ -282,6 +318,60 @@
               </div>
               <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700">
                 {saved ? 'Kaydedildi ✓' : 'Ayarları Kaydet'}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* PANEL GİRİŞ ŞİFRESİ DEĞİŞTİRME */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+          <h2 className="text-base font-bold text-slate-900 mb-1">Panel Giriş Şifresini Değiştir</h2>
+          <p className="text-xs text-slate-500 mb-4">Yönetici giriş şifreniz Bcrypt ile şifrelenerek MySQL veritabanında saklanır.</p>
+          {pwdMsg && (
+            <div className={`mb-3 rounded-xl p-3 text-xs font-semibold border ${pwdMsg.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+              {pwdMsg.ok ? '✓ ' : '⚠ '}{pwdMsg.text}
+            </div>
+          )}
+          <form onSubmit={handlePasswordChange} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Mevcut Şifre *</label>
+              <input
+                type="password"
+                required
+                value={pwdForm.current}
+                onChange={(e) => setPwdForm({ ...pwdForm, current: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Yeni Şifre (min 6) *</label>
+              <input
+                type="password"
+                required
+                minLength="6"
+                value={pwdForm.next}
+                onChange={(e) => setPwdForm({ ...pwdForm, next: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Yeni Şifre Tekrar *</label>
+              <input
+                type="password"
+                required
+                minLength="6"
+                value={pwdForm.confirm}
+                onChange={(e) => setPwdForm({ ...pwdForm, confirm: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+              />
+            </div>
+            <div className="sm:col-span-3 flex justify-end">
+              <button
+                type="submit"
+                disabled={pwdSaving}
+                className="px-5 py-2 text-xs font-bold rounded-xl bg-brand-700 text-white hover:bg-brand-800 disabled:opacity-60"
+              >
+                {pwdSaving ? 'Güncelleniyor...' : 'Giriş Şifresini Güncelle'}
               </button>
             </div>
           </form>

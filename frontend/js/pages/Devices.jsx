@@ -343,22 +343,27 @@
       const finalModel = form.model === 'Özel Model...' ? form.customModel.trim() : form.model.trim();
       const finalColor = form.color === 'Özel Renk...' ? form.customColor.trim() : form.color.trim();
       const finalBrand = form.platform === 'iPhone' ? 'Apple' : form.brand.trim();
-      if (!finalBrand || !finalModel || !effectiveStockCode || !form.purchasedFromId) return;
+      const isDevir = form.purchasePaymentAccountId === 'devir';
+      if (!finalBrand || !finalModel || !effectiveStockCode || (!isDevir && !form.purchasedFromId)) return;
 
       if (window.App.confirm) {
         const custObj = customers.find((c) => c.id === form.purchasedFromId);
         const payLabel = form.purchasePaymentAccountId === 'borc'
           ? 'Müşteriye Borç (Veresiye)'
+          : form.purchasePaymentAccountId === 'devir'
+          ? 'Mevcut Stok / Devir (Kasadan Para Çıkmaz)'
           : (accounts.find((a) => a.id === form.purchasePaymentAccountId)?.name || 'Merkez Kasa');
         const ok = await window.App.confirm({
           title: editingDeviceId ? 'Cihaz Güncellemesini Onayla' : 'Yeni Cihaz Alışını Onayla',
           message: editingDeviceId
             ? 'Cihaz bilgileri güncellenecektir.'
+            : isDevir
+            ? 'Cihaz mevcut stok (devir) olarak eklenecek; kasa/kart bakiyesinden para düşülmeyecek ve borç yazılmayacaktır.'
             : 'Cihaz stoğa eklenecek ve alış bedeli seçili kasa/kart veya cari borç hesabına işlenecektir.',
           confirmText: editingDeviceId ? 'Güncelle' : 'Stoğa Ekle',
           details: [
             { label: 'Cihaz', value: `${finalBrand} ${finalModel} (#${effectiveStockCode})` },
-            { label: 'Alınan Müşteri', value: custObj?.name || '-' },
+            { label: 'Alınan Müşteri', value: custObj?.name || (isDevir ? 'Mevcut Stok / Devir' : '-') },
             { label: 'Alış Fiyatı', value: formatTRY(form.purchasePriceTL) },
             { label: 'Ödeme Kaynağı', value: payLabel },
           ],
@@ -464,8 +469,6 @@
               <option value="all">Tüm Durumlar</option>
               <option value="Stokta">Stokta</option>
               <option value="Satıldı">Satıldı</option>
-              <option value="İade">İade</option>
-              <option value="Rezerve">Rezerve</option>
             </select>
 
             <select
@@ -906,7 +909,11 @@
                 <div className={`rounded-xl p-3 border ${form.invoiceType === 'MF' ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'}`}>
                   <div className="flex items-center justify-between mb-1">
                     <label className="text-xs font-semibold text-slate-700">
-                      {form.invoiceType === 'MF' ? 'MF — Hangi Müşteriden Alındı? *' : 'Alınan Müşteri / Cari *'}
+                      {form.purchasePaymentAccountId === 'devir'
+                        ? 'Alınan Müşteri (Opsiyonel — Devir)'
+                        : form.invoiceType === 'MF'
+                        ? 'MF — Hangi Müşteriden Alındı? *'
+                        : 'Alınan Müşteri / Cari *'}
                     </label>
                     {onQuickAddCustomer && (
                       <button
@@ -919,33 +926,51 @@
                     )}
                   </div>
                   <Select2
-                    required
+                    required={form.purchasePaymentAccountId !== 'devir'}
                     value={form.purchasedFromId}
                     onChange={(val) => setForm({ ...form, purchasedFromId: val })}
                     options={customers.map((c) => ({ value: c.id, label: `${c.name} (${c.type})`, searchKey: `${c.name} ${c.phone} ${c.type}` }))}
-                    placeholder="Müşteri seçiniz..."
+                    placeholder={form.purchasePaymentAccountId === 'devir' ? 'Opsiyonel — boş bırakılabilir...' : 'Müşteri seçiniz...'}
                     searchPlaceholder="Müşteri ara..."
                   />
                 </div>
 
-                <div className="rounded-xl p-3 border bg-rose-50/50 border-rose-200">
+                <div className={`rounded-xl p-3 border ${
+                  form.purchasePaymentAccountId === 'devir'
+                    ? 'bg-indigo-50/50 border-indigo-200'
+                    : form.purchasePaymentAccountId === 'borc'
+                    ? 'bg-amber-50/50 border-amber-200'
+                    : 'bg-rose-50/50 border-rose-200'
+                }`}>
                   <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
-                    <label className="text-xs font-bold text-rose-900">
-                      Müşteriye Ödeme Hangi Hesaptan ÇIKACAK? *
+                    <label className={`text-xs font-bold ${
+                      form.purchasePaymentAccountId === 'devir'
+                        ? 'text-indigo-900'
+                        : form.purchasePaymentAccountId === 'borc'
+                        ? 'text-amber-900'
+                        : 'text-rose-900'
+                    }`}>
+                      Ödeme Kaynağı / Stok Giriş Tipi *
                     </label>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      form.purchasePaymentAccountId === 'borc'
+                      form.purchasePaymentAccountId === 'devir'
+                        ? 'bg-indigo-100 text-indigo-800 border border-indigo-300'
+                        : form.purchasePaymentAccountId === 'borc'
                         ? 'bg-amber-100 text-amber-800 border border-amber-300'
                         : 'bg-rose-100 text-rose-700 border border-rose-300'
                     }`}>
-                      {form.purchasePaymentAccountId === 'borc' ? '⏳ BORÇ YAZILIR' : '↓ PARA ÇIKIŞI (-)'}
+                      {form.purchasePaymentAccountId === 'devir'
+                        ? '📦 MEVCUT STOK / DEVİR'
+                        : form.purchasePaymentAccountId === 'borc'
+                        ? '⏳ BORÇ YAZILIR'
+                        : '↓ PARA ÇIKIŞI (-)'}
                     </span>
                   </div>
                   <select
                     value={form.purchasePaymentAccountId}
                     onChange={(e) => setForm({ ...form, purchasePaymentAccountId: e.target.value })}
                     disabled={!!editingDeviceId}
-                    className="w-full px-3 py-2 text-sm bg-white border border-rose-200 rounded-xl disabled:bg-slate-100"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl disabled:bg-slate-100"
                   >
                     {accounts.filter((a) => !a.deletedAt).map((a) => (
                       <option key={a.id} value={a.id}>
@@ -953,9 +978,18 @@
                       </option>
                     ))}
                     <option value="borc">⏳ Ödenmedi — Müşteriye Borç Yaz (Kasadan Para Çıkmaz)</option>
+                    <option value="devir">📦 Mevcut Stok / Devir — Kasadan Para Çıkmaz, Borç Yazılmaz</option>
                   </select>
-                  <div className="text-[11px] font-medium mt-1.5 text-rose-800">
-                    {form.purchasePaymentAccountId === 'borc'
+                  <div className={`text-[11px] font-medium mt-1.5 ${
+                    form.purchasePaymentAccountId === 'devir'
+                      ? 'text-indigo-800'
+                      : form.purchasePaymentAccountId === 'borc'
+                      ? 'text-amber-800'
+                      : 'text-rose-800'
+                  }`}>
+                    {form.purchasePaymentAccountId === 'devir'
+                      ? '📦 Daha önce alınmış mevcut stok: Kasa/karttan para düşmez ve borç yazılmaz; sadece stok değeri ve satış kârı için alış maliyeti tutulur.'
+                      : form.purchasePaymentAccountId === 'borc'
                       ? '⏳ Kasadan veya karttan para çıkmaz; alış tutarı müşteriye borcumuz olarak işlenir.'
                       : '↓ Müşteriden cihaz aldığımız için alış tutarı seçtiğiniz bu hesaptan DÜŞÜLECEK (eksi olarak işlenir).'}
                   </div>
@@ -1270,8 +1304,8 @@
               </div>
             </div>
 
-            {/* 4. YURT İÇİ / YURT DIŞI + AF / MF + CİHAZ DURUMU + STOK DURUMU */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* 4. YURT İÇİ / YURT DIŞI + AF / MF + CİHAZ DURUMU */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Yurt İçi / Yurt Dışı</label>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1324,28 +1358,6 @@
                   <option value="Teşhir">Teşhir</option>
                   <option value="Yenilenmiş">Yenilenmiş</option>
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Stok Durumu</label>
-                {form.stockStatus === 'Satıldı' ? (
-                  <input
-                    type="text"
-                    disabled
-                    value="Satıldı (Satış/Değişim ile yönetilir)"
-                    className="w-full px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-300 rounded-xl"
-                  />
-                ) : (
-                  <select
-                    value={form.stockStatus}
-                    onChange={(e) => setForm({ ...form, stockStatus: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
-                  >
-                    <option value="Stokta">Stokta</option>
-                    <option value="Rezerve">Rezerve</option>
-                    <option value="Serviste">Serviste</option>
-                  </select>
-                )}
               </div>
             </div>
 

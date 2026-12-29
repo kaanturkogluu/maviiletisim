@@ -1,6 +1,7 @@
 (function () {
   const { useState, useMemo } = React;
   const { Icon } = window.App.Components;
+  const { formatDateTimeTR } = window.App.Utils;
 
   function DataCenterPage({
     catalog,
@@ -18,8 +19,37 @@
     onDeleteAccessoryCategory,
     onAddExpenseType,
     onDeleteExpenseType,
+    onRestoreCatalogItem,
   }) {
-    const [tab, setTab] = useState('models'); // brands | models | colors | rams | storages | accessories | expenses
+    const [tab, setTab] = useState('models'); // brands | models | colors | rams | storages | accessories | expenses | archived
+
+    const confirmSoftDelete = async (typeLabel, itemLabel, onProceed, extraNote = '') => {
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: `${typeLabel} Silme Onayı (Soft Delete)`,
+          message: `"${itemLabel}" kaydını pasife almak istediğinize emin misiniz? Geçmiş veriler korunur ve Silinenler arşivinden istediğiniz zaman geri yükleyebilirsiniz.`,
+          confirmText: 'Evet, Pasife Al',
+          tone: 'rose',
+          details: [
+            { label: 'Kategori', value: typeLabel },
+            { label: 'Kayıt', value: itemLabel },
+            ...(extraNote ? [{ label: 'Not', value: extraNote }] : []),
+          ],
+        });
+        if (!ok) return;
+      }
+      onProceed();
+    };
+
+    const archived = catalog.archived || {};
+    const totalArchivedCount =
+      (archived.brands || []).length +
+      (archived.models || []).length +
+      (archived.colors || []).length +
+      (archived.rams || []).length +
+      (archived.storages || []).length +
+      (archived.accessoryCategories || []).length +
+      (archived.expenseTypes || []).length;
 
     const [brandName, setBrandName] = useState('');
     const [brandPlatform, setBrandPlatform] = useState('Android');
@@ -127,6 +157,7 @@
               { id: 'storages', label: `Depolama (${catalog.storages.length})` },
               { id: 'accessories', label: `Aksesuar Kategorileri (${(catalog.accessoryCategories || []).length})` },
               { id: 'expenses', label: `Gider Türleri (${(catalog.expenseTypes || []).length})` },
+              { id: 'archived', label: `Silinenler Arşivi (${totalArchivedCount})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -199,7 +230,7 @@
                         <span className="text-xs text-slate-400">({modelCount} model)</span>
                       </div>
                       <button
-                        onClick={() => onDeleteBrand(b.id)}
+                        onClick={() => confirmSoftDelete('Marka', `${b.name} (${b.platform})`, () => onDeleteBrand(b.id), modelCount > 0 ? `Bağlı ${modelCount} model de pasife alınır` : '')}
                         className="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
                       >
                         Sil
@@ -306,7 +337,7 @@
                       </span>
                     </div>
                     <button
-                      onClick={() => onDeleteModel(m.id)}
+                      onClick={() => confirmSoftDelete('Model', `${getBrandName(m.brandId)} ${m.name}`, () => onDeleteModel(m.id))}
                       className="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
                     >
                       Sil
@@ -342,7 +373,7 @@
                 {catalog.colors.map((c) => (
                   <span key={c} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-200">
                     <span>{c}</span>
-                    <button onClick={() => onDeleteColor(c)} className="text-slate-400 hover:text-rose-600 font-bold">×</button>
+                    <button onClick={() => confirmSoftDelete('Renk', c, () => onDeleteColor(c))} className="text-slate-400 hover:text-rose-600 font-bold">×</button>
                   </span>
                 ))}
               </div>
@@ -374,7 +405,7 @@
                 {(catalog.rams || []).map((r) => (
                   <span key={r} className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200">
                     <span>{r} RAM</span>
-                    <button onClick={() => onDeleteRam(r)} className="text-emerald-400 hover:text-rose-600 font-bold">×</button>
+                    <button onClick={() => confirmSoftDelete('RAM', r, () => onDeleteRam(r))} className="text-emerald-400 hover:text-rose-600 font-bold">×</button>
                   </span>
                 ))}
               </div>
@@ -406,7 +437,7 @@
                 {catalog.storages.map((s) => (
                   <span key={s} className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-50 text-brand-800 text-xs font-bold border border-brand-200">
                     <span>{s}</span>
-                    <button onClick={() => onDeleteStorage(s)} className="text-brand-400 hover:text-rose-600 font-bold">×</button>
+                    <button onClick={() => confirmSoftDelete('Depolama', s, () => onDeleteStorage(s))} className="text-brand-400 hover:text-rose-600 font-bold">×</button>
                   </span>
                 ))}
               </div>
@@ -441,7 +472,7 @@
                 {(catalog.accessoryCategories || []).map((cat) => (
                   <span key={cat} className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-bold border border-indigo-200">
                     <span>{cat}</span>
-                    <button onClick={() => onDeleteAccessoryCategory(cat)} className="text-indigo-400 hover:text-rose-600 font-bold">×</button>
+                    <button onClick={() => confirmSoftDelete('Aksesuar Kategorisi', cat, () => onDeleteAccessoryCategory(cat))} className="text-indigo-400 hover:text-rose-600 font-bold">×</button>
                   </span>
                 ))}
               </div>
@@ -476,11 +507,68 @@
                 {(catalog.expenseTypes || []).map((et) => (
                   <span key={et} className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-rose-50 text-rose-800 text-xs font-bold border border-rose-200">
                     <span>{et}</span>
-                    <button onClick={() => onDeleteExpenseType(et)} className="text-rose-400 hover:text-rose-700 font-bold">×</button>
+                    <button onClick={() => confirmSoftDelete('Gider Türü', et, () => onDeleteExpenseType(et))} className="text-rose-400 hover:text-rose-700 font-bold">×</button>
                   </span>
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB 8: SİLİNENLER ARŞİVİ (SOFT DELETE — GERİ YÜKLEME) */}
+        {tab === 'archived' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Silinenler Arşivi (Soft Delete — {totalArchivedCount} Kayıt)</h3>
+              <p className="text-xs text-slate-500">Pasife alınan hiçbir veri kalıcı olarak silinmez. İstediğiniz kaydı tek tıkla tekrar aktif edebilirsiniz.</p>
+            </div>
+            {totalArchivedCount === 0 ? (
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
+                Arşivde pasife alınmış Veri Merkezi kaydı bulunmuyor.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {[
+                  { key: 'brands', label: 'Markalar' },
+                  { key: 'models', label: 'Modeller' },
+                  { key: 'colors', label: 'Renkler' },
+                  { key: 'rams', label: 'RAM' },
+                  { key: 'storages', label: 'Depolama' },
+                  { key: 'accessoryCategories', label: 'Aksesuar Kategorileri' },
+                  { key: 'expenseTypes', label: 'Gider Türleri' },
+                ].map(({ key, label }) => {
+                  const list = archived[key] || [];
+                  if (list.length === 0) return null;
+                  return (
+                    <div key={key} className="border border-slate-200 rounded-xl overflow-hidden">
+                      <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
+                        {label} ({list.length})
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {list.map((entry, idx) => (
+                          <div key={idx} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                            <div>
+                              <span className="font-bold text-slate-800 line-through">{entry.name || entry}</span>
+                              {entry.platform && <span className="ml-2 text-slate-500">({entry.platform})</span>}
+                              {entry.deletedAt && <span className="ml-2 text-[11px] text-slate-400">• {formatDateTimeTR(entry.deletedAt)}</span>}
+                            </div>
+                            {onRestoreCatalogItem && (
+                              <button
+                                type="button"
+                                onClick={() => onRestoreCatalogItem(key, idx)}
+                                className="px-3 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                              >
+                                Geri Yükle
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

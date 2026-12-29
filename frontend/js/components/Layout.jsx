@@ -346,7 +346,7 @@
     );
   }
 
-  function Layout({ activePage, onNavigate, counts, children, onQuickSale, onQuickDevice, onQuickAccessorySale }) {
+  function Layout({ activePage, onNavigate, counts, children, onQuickSale, onQuickDevice, onQuickAccessorySale, authUser = null, onLogout = null }) {
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
     const activeNav = NAV_ITEMS.find((n) => n.id === activePage) || NAV_ITEMS[0];
@@ -405,11 +405,20 @@
             })}
           </nav>
 
-          <div className="p-4 border-t border-white/10">
+          <div className="p-4 border-t border-white/10 space-y-2">
             <div className="bg-white/10 rounded-xl p-3 text-xs">
-              <div className="font-semibold text-white">Kurumsal Prototip</div>
-              <div className="text-blue-200/80 mt-0.5">PC & Mobil Uyumlu Arayüz</div>
+              <div className="font-semibold text-white truncate">{authUser?.name || 'Mavi İletişim'}</div>
+              <div className="text-blue-200/80 mt-0.5 truncate">{authUser?.email || 'PC & Mobil Yönetim Paneli'}</div>
             </div>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="w-full py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-100 text-xs font-bold border border-rose-400/30 transition"
+              >
+                Güvenli Çıkış Yap
+              </button>
+            )}
           </div>
         </aside>
 

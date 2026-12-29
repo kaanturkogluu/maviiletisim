@@ -37,17 +37,119 @@
     const [logs, setLogs] = useState(saved?.logs || MockData.initialLogs);
     const [securityPin, setSecurityPin] = useState(saved?.securityPin || '1234');
 
+    // Laravel + MySQL API state
+    const [apiMode, setApiMode] = useState('loading'); // loading | mysql | offline
+    const [syncStatus, setSyncStatus] = useState('idle'); // idle | saving | saved | error
+    const hydratedFromDbRef = useRef(false);
+    const skipNextSyncRef = useRef(false);
+
+    const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    const handleLogout = async () => {
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Çıkış Yap',
+          message: 'Oturumunuzu kapatıp giriş ekranına dönmek istiyor musunuz?',
+          confirmText: 'Çıkış Yap',
+          tone: 'rose',
+        });
+        if (!ok) return;
+      }
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = '/logout';
+      const tok = document.createElement('input');
+      tok.type = 'hidden';
+      tok.name = '_token';
+      tok.value = getCsrfToken();
+      form.appendChild(tok);
+      document.body.appendChild(form);
+      form.submit();
+    };
+
+    // 1. Initial load from Laravel MySQL API (/api/bootstrap)
     useEffect(() => {
+      let cancelled = false;
+      fetch('/api/bootstrap', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then((res) => {
+          if (res.status === 401 || res.status === 419) {
+            window.location.href = '/login';
+            return null;
+          }
+          if (!res.ok) throw new Error('API ' + res.status);
+          return res.json();
+        })
+        .then((data) => {
+          if (cancelled || !data) return;
+          skipNextSyncRef.current = true;
+          hydratedFromDbRef.current = true;
+          if (data.catalog) setCatalog(data.catalog);
+          if (Array.isArray(data.customers)) setCustomers(data.customers);
+          if (Array.isArray(data.accounts) && data.accounts.length > 0) setAccounts(data.accounts);
+          if (Array.isArray(data.devices)) setDevices(data.devices);
+          if (Array.isArray(data.accessories)) setAccessories(data.accessories);
+          if (Array.isArray(data.sales)) setSales(data.sales);
+          if (Array.isArray(data.returns)) setReturns(data.returns);
+          if (Array.isArray(data.virmans)) setVirmans(data.virmans);
+          if (Array.isArray(data.expenses)) setExpenses(data.expenses);
+          if (Array.isArray(data.accessorySales)) setAccessorySales(data.accessorySales);
+          if (Array.isArray(data.debtPayments)) setDebtPayments(data.debtPayments);
+          if (Array.isArray(data.logs)) setLogs(data.logs);
+          if (data.securityPin) setSecurityPin(data.securityPin);
+          setApiMode('mysql');
+          setSyncStatus('saved');
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setApiMode('offline');
+        });
+      return () => { cancelled = true; };
+    }, []);
+
+    // 2. Persist to localStorage (cache/offline) + debounced sync to Laravel MySQL (/api/sync)
+    useEffect(() => {
+      const snapshot = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin };
       try {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin })
-        );
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
       } catch (e) {}
-    }, [catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin]);
+
+      if (apiMode !== 'mysql' || !hydratedFromDbRef.current) return;
+      if (skipNextSyncRef.current) {
+        skipNextSyncRef.current = false;
+        return;
+      }
+
+      setSyncStatus('saving');
+      const timer = setTimeout(() => {
+        fetch('/api/sync', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': getCsrfToken(),
+          },
+          body: JSON.stringify(snapshot),
+        })
+          .then((res) => {
+            if (res.status === 401 || res.status === 419) {
+              window.location.href = '/login';
+              return;
+            }
+            if (!res.ok) throw new Error('Sync ' + res.status);
+            setSyncStatus('saved');
+          })
+          .catch(() => {
+            setSyncStatus('error');
+          });
+      }, 250);
+
+      return () => clearTimeout(timer);
+    }, [apiMode, catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin]);
 
     const handleResetAllData = () => {
       try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      skipNextSyncRef.current = true;
       setCatalog(MockData.initialCatalog);
       setCustomers(MockData.initialCustomers);
       setAccounts(MockData.initialAccounts);
@@ -60,6 +162,13 @@
       setAccessorySales(MockData.initialAccessorySales);
       setDebtPayments([]);
       setLogs([]);
+      if (apiMode === 'mysql') {
+        fetch('/api/backup/reset', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'X-CSRF-TOKEN': getCsrfToken() },
+        }).catch(() => {});
+      }
       showToast('Tüm veriler sıfırlandı — temiz başlangıç hazır.');
     };
 
@@ -133,9 +242,10 @@
       const cust = customers.find((c) => c.id === newDev.purchasedFromId);
 
       // Deduct purchase payment from selected Merkez Kasa / Bank Card OR record as customer debt
+      // ('devir' = existing opening stock: no cash/card deduction and no customer debt!)
       const paySource = newDev.purchasePaymentAccountId || 'acc-merkez';
       const costTL = Number(newDev.purchasePriceTL) || 0;
-      if (costTL > 0) {
+      if (costTL > 0 && paySource !== 'devir') {
         if (paySource === 'borc') {
           setCustomers((prev) =>
             prev.map((c) =>
@@ -155,7 +265,11 @@
         }
       }
 
-      const accLabel = paySource === 'borc' ? 'Müşteriye Borç' : (accounts.find((a) => a.id === paySource)?.name || 'Merkez Kasa');
+      const accLabel = paySource === 'devir'
+        ? 'Mevcut Stok / Devir (Kasa Etkisiz)'
+        : paySource === 'borc'
+        ? 'Müşteriye Borç'
+        : (accounts.find((a) => a.id === paySource)?.name || 'Merkez Kasa');
       addLog(
         newDev.category === 'telefon' ? 'Telefonlar' : 'Tabletler',
         'Cihaz Eklendi',
@@ -168,8 +282,8 @@
       const oldDev = devices.find((d) => d.id === deviceId);
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updatedFields } : d)));
 
-      // Reconcile Kasa/Kart balance if purchase price changed on a non-borc purchase
-      if (oldDev && oldDev.purchasePaymentAccountId && oldDev.purchasePaymentAccountId !== 'borc') {
+      // Reconcile Kasa/Kart balance if purchase price changed on a non-borc/non-devir purchase
+      if (oldDev && oldDev.purchasePaymentAccountId && oldDev.purchasePaymentAccountId !== 'borc' && oldDev.purchasePaymentAccountId !== 'devir') {
         const oldCost = Number(oldDev.purchasePriceTL) || 0;
         const newCost = Number(updatedFields.purchasePriceTL) || 0;
         const diff = newCost - oldCost; // >0 means more money went out
@@ -303,29 +417,54 @@
       showToast(`${cData.name} bilgileri güncellendi.`);
     };
 
-    // Veri Merkezi handlers
+    // Veri Merkezi handlers (Soft Delete + Restore — veri kaybı olmaz)
     const handleAddBrand = ({ name, platform }) => {
       const created = { id: 'b-' + Date.now(), name, platform };
       setCatalog((prev) => ({ ...prev, brands: [...prev.brands, created] }));
-      addLog('Veri Merkezi', 'Marka Eklendi', `${name} (${platform})`);
+      addLog('Veri Merkezi', 'Marka Eklendi', `${name} (${platform})`, { type: 'create' });
       showToast(`${name} markası Veri Merkezine eklendi.`);
     };
     const handleDeleteBrand = (id) => {
-      setCatalog((prev) => ({
-        ...prev,
-        brands: prev.brands.filter((b) => b.id !== id),
-        models: prev.models.filter((m) => m.brandId !== id),
-      }));
-      showToast('Marka silindi.');
+      const target = catalog.brands.find((b) => b.id === id);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        const removedModels = prev.models.filter((m) => m.brandId === id);
+        return {
+          ...prev,
+          brands: prev.brands.filter((b) => b.id !== id),
+          models: prev.models.filter((m) => m.brandId !== id),
+          archived: {
+            ...archived,
+            brands: [{ ...target, deletedAt: nowIso }, ...(archived.brands || [])],
+            models: [...removedModels.map((m) => ({ ...m, deletedAt: nowIso })), ...(archived.models || [])],
+          },
+        };
+      });
+      addLog('Veri Merkezi', 'Marka Pasife Alındı (Soft Delete)', `${target.name} (${target.platform}) arşive alındı.`, { type: 'return' });
+      showToast(`${target.name} pasife alındı (Silinenler arşivinden geri yüklenebilir).`);
     };
     const handleAddModel = ({ name, brandId, platform, category }) => {
       const created = { id: 'm-' + Date.now(), name, brandId, platform, category };
       setCatalog((prev) => ({ ...prev, models: [created, ...prev.models] }));
-      addLog('Veri Merkezi', 'Model Eklendi', `${name} (${platform})`);
+      addLog('Veri Merkezi', 'Model Eklendi', `${name} (${platform})`, { type: 'create' });
       showToast(`${name} modeli Veri Merkezine eklendi.`);
     };
     const handleDeleteModel = (id) => {
-      setCatalog((prev) => ({ ...prev, models: prev.models.filter((m) => m.id !== id) }));
+      const target = catalog.models.find((m) => m.id === id);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        return {
+          ...prev,
+          models: prev.models.filter((m) => m.id !== id),
+          archived: { ...archived, models: [{ ...target, deletedAt: nowIso }, ...(archived.models || [])] },
+        };
+      });
+      addLog('Veri Merkezi', 'Model Pasife Alındı (Soft Delete)', `${target.name} (${target.platform}) arşive alındı.`, { type: 'return' });
+      showToast(`${target.name} pasife alındı.`);
     };
     const handleAddColor = (name) => {
       if (catalog.colors.includes(name)) return;
@@ -333,7 +472,17 @@
       showToast(`${name} rengi eklendi.`);
     };
     const handleDeleteColor = (name) => {
-      setCatalog((prev) => ({ ...prev, colors: prev.colors.filter((c) => c !== name) }));
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        return {
+          ...prev,
+          colors: prev.colors.filter((c) => c !== name),
+          archived: { ...archived, colors: [{ name, deletedAt: nowIso }, ...(archived.colors || [])] },
+        };
+      });
+      addLog('Veri Merkezi', 'Renk Pasife Alındı (Soft Delete)', `${name} arşive alındı.`, { type: 'return' });
+      showToast(`${name} pasife alındı.`);
     };
     const handleAddRam = (name) => {
       if ((catalog.rams || []).includes(name)) return;
@@ -341,7 +490,17 @@
       showToast(`${name} RAM eklendi.`);
     };
     const handleDeleteRam = (name) => {
-      setCatalog((prev) => ({ ...prev, rams: (prev.rams || []).filter((r) => r !== name) }));
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        return {
+          ...prev,
+          rams: (prev.rams || []).filter((r) => r !== name),
+          archived: { ...archived, rams: [{ name, deletedAt: nowIso }, ...(archived.rams || [])] },
+        };
+      });
+      addLog('Veri Merkezi', 'RAM Pasife Alındı (Soft Delete)', `${name} arşive alındı.`, { type: 'return' });
+      showToast(`${name} pasife alındı.`);
     };
     const handleAddStorage = (name) => {
       if (catalog.storages.includes(name)) return;
@@ -349,25 +508,86 @@
       showToast(`${name} depolama eklendi.`);
     };
     const handleDeleteStorage = (name) => {
-      setCatalog((prev) => ({ ...prev, storages: prev.storages.filter((s) => s !== name) }));
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        return {
+          ...prev,
+          storages: prev.storages.filter((s) => s !== name),
+          archived: { ...archived, storages: [{ name, deletedAt: nowIso }, ...(archived.storages || [])] },
+        };
+      });
+      addLog('Veri Merkezi', 'Depolama Pasife Alındı (Soft Delete)', `${name} arşive alındı.`, { type: 'return' });
+      showToast(`${name} pasife alındı.`);
     };
     const handleAddAccessoryCategory = (name) => {
       if ((catalog.accessoryCategories || []).includes(name)) return;
       setCatalog((prev) => ({ ...prev, accessoryCategories: [...(prev.accessoryCategories || []), name] }));
-      addLog('Veri Merkezi', 'Aksesuar Kategorisi Eklendi', name);
+      addLog('Veri Merkezi', 'Aksesuar Kategorisi Eklendi', name, { type: 'create' });
       showToast(`${name} aksesuar kategorisi eklendi.`);
     };
     const handleDeleteAccessoryCategory = (name) => {
-      setCatalog((prev) => ({ ...prev, accessoryCategories: (prev.accessoryCategories || []).filter((c) => c !== name) }));
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        return {
+          ...prev,
+          accessoryCategories: (prev.accessoryCategories || []).filter((c) => c !== name),
+          archived: { ...archived, accessoryCategories: [{ name, deletedAt: nowIso }, ...(archived.accessoryCategories || [])] },
+        };
+      });
+      addLog('Veri Merkezi', 'Aksesuar Kategorisi Pasife Alındı (Soft Delete)', `${name} arşive alındı.`, { type: 'return' });
+      showToast(`${name} pasife alındı.`);
     };
     const handleAddExpenseType = (name) => {
       if ((catalog.expenseTypes || []).includes(name)) return;
       setCatalog((prev) => ({ ...prev, expenseTypes: [...(prev.expenseTypes || []), name] }));
-      addLog('Veri Merkezi', 'Gider Türü Eklendi', name);
+      addLog('Veri Merkezi', 'Gider Türü Eklendi', name, { type: 'create' });
       showToast(`${name} gider türü Veri Merkezine eklendi.`);
     };
     const handleDeleteExpenseType = (name) => {
-      setCatalog((prev) => ({ ...prev, expenseTypes: (prev.expenseTypes || []).filter((e) => e !== name) }));
+      const nowIso = new Date().toISOString();
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        return {
+          ...prev,
+          expenseTypes: (prev.expenseTypes || []).filter((e) => e !== name),
+          archived: { ...archived, expenseTypes: [{ name, deletedAt: nowIso }, ...(archived.expenseTypes || [])] },
+        };
+      });
+      addLog('Veri Merkezi', 'Gider Türü Pasife Alındı (Soft Delete)', `${name} arşive alındı.`, { type: 'return' });
+      showToast(`${name} pasife alındı.`);
+    };
+
+    const handleRestoreCatalogItem = (section, idx) => {
+      setCatalog((prev) => {
+        const archived = prev.archived || {};
+        const list = archived[section] || [];
+        const entry = list[idx];
+        if (!entry) return prev;
+        const nextArchivedList = list.filter((_, i) => i !== idx);
+        const nextArchived = { ...archived, [section]: nextArchivedList };
+
+        if (section === 'brands') {
+          const { deletedAt, ...brandObj } = entry;
+          const exists = prev.brands.some((b) => b.id === brandObj.id);
+          return { ...prev, brands: exists ? prev.brands : [...prev.brands, brandObj], archived: nextArchived };
+        }
+        if (section === 'models') {
+          const { deletedAt, ...modelObj } = entry;
+          const exists = prev.models.some((m) => m.id === modelObj.id);
+          return { ...prev, models: exists ? prev.models : [modelObj, ...prev.models], archived: nextArchived };
+        }
+        const val = typeof entry === 'string' ? entry : entry.name;
+        const currentArr = prev[section] || [];
+        return {
+          ...prev,
+          [section]: currentArr.includes(val) ? currentArr : [...currentArr, val],
+          archived: nextArchived,
+        };
+      });
+      addLog('Veri Merkezi', 'Kayıt Geri Yüklendi', `Arşivden (${section}) geri yüklendi.`, { type: 'create' });
+      showToast('Kayıt arşivden geri yüklendi.');
     };
 
     const handleCreateExpense = ({ expenseType, accountId, amountTL, note }) => {
@@ -1133,6 +1353,8 @@
         activePage={activePage}
         onNavigate={(id) => navigateWithFilter(id, {})}
         counts={counts}
+        authUser={window.__AUTH_USER__ || null}
+        onLogout={apiMode === 'mysql' ? handleLogout : null}
         onQuickDevice={() => {
           setQuickSaleTrigger(0);
           setQuickAccSaleTrigger(0);
@@ -1155,6 +1377,29 @@
         {toast && (
           <div className="fixed top-4 right-4 z-50 bg-brand-900 text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-xl shadow-xl border border-brand-700">
             {toast}
+          </div>
+        )}
+
+        {apiMode !== 'offline' && (
+          <div className="fixed bottom-20 lg:bottom-3 right-3 z-40 pointer-events-none">
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-sm border ${
+              syncStatus === 'error'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : syncStatus === 'saving' || apiMode === 'loading'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            }`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${
+                syncStatus === 'error' ? 'bg-rose-500' : syncStatus === 'saving' || apiMode === 'loading' ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'
+              }`} />
+              {apiMode === 'loading'
+                ? 'MySQL Yükleniyor...'
+                : syncStatus === 'saving'
+                ? 'MySQL Kaydediliyor...'
+                : syncStatus === 'error'
+                ? 'MySQL Bağlantı Hatası'
+                : 'MySQL Bağlı'}
+            </span>
           </div>
         )}
 
@@ -1339,6 +1584,7 @@
             onDeleteAccessoryCategory={handleDeleteAccessoryCategory}
             onAddExpenseType={handleAddExpenseType}
             onDeleteExpenseType={handleDeleteExpenseType}
+            onRestoreCatalogItem={handleRestoreCatalogItem}
           />
         )}
 
