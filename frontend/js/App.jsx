@@ -167,6 +167,27 @@
     const handleEditDevice = (deviceId, updatedFields) => {
       const oldDev = devices.find((d) => d.id === deviceId);
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updatedFields } : d)));
+
+      // Reconcile Kasa/Kart balance if purchase price changed on a non-borc purchase
+      if (oldDev && oldDev.purchasePaymentAccountId && oldDev.purchasePaymentAccountId !== 'borc') {
+        const oldCost = Number(oldDev.purchasePriceTL) || 0;
+        const newCost = Number(updatedFields.purchasePriceTL) || 0;
+        const diff = newCost - oldCost; // >0 means more money went out
+        if (diff !== 0) {
+          setAccounts((prev) =>
+            prev.map((a) =>
+              a.id === oldDev.purchasePaymentAccountId
+                ? {
+                    ...a,
+                    balance: Math.round((Number(a.balance || 0) - diff) * 100) / 100,
+                    monthOut: Math.max(0, Math.round((Number(a.monthOut || 0) + diff) * 100) / 100),
+                  }
+                : a
+            )
+          );
+        }
+      }
+
       const changes = [];
       if (oldDev) {
         if (oldDev.purchasePriceTL !== updatedFields.purchasePriceTL) changes.push({ field: 'Alış Fiyatı', from: formatTRY(oldDev.purchasePriceTL), to: formatTRY(updatedFields.purchasePriceTL) });
@@ -690,10 +711,17 @@
                   notes: Array.isArray(d.notes) && d.notes.length > 0 ? d.notes : (d.note ? String(d.note).split('\n').filter(Boolean) : []),
                   note: d.note,
                 }];
+            const newCostTL = Number(ret.amountTL) > 0 ? Number(ret.amountTL) : d.purchasePriceTL;
             return {
               ...d,
               status: ret.stockAction,
               purchaseHistory: existingHistory,
+              purchasedFromId: ret.customerId || d.purchasedFromId,
+              purchaseCurrency: ret.currency || 'TL',
+              purchaseQty: Number(ret.qty) || 1,
+              purchaseRate: Number(ret.rate) || newCostTL,
+              purchasePriceTL: newCostTL,
+              purchaseDate: ret.date || new Date().toISOString(),
               batteryHealth: d.platform === 'iPhone' && snap.batteryHealth != null ? Number(snap.batteryHealth) : d.batteryHealth,
               warrantyEnd: d.platform === 'iPhone' && snap.warrantyEnd !== undefined ? snap.warrantyEnd : d.warrantyEnd,
               condition: snap.condition || d.condition,

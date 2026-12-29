@@ -46,6 +46,7 @@
       const accItem = accessories.find((a) => a.id === sellForm.accessoryId);
       const cust = customers.find((c) => c.id === sellForm.customerId);
       const qty = Number(sellForm.qty) || 1;
+      if (!accItem || qty > (Number(accItem.stock) || 0)) return;
       const total = qty * (Number(sellForm.unitSaleTL) || 0);
       if (window.App.confirm) {
         const ok = await window.App.confirm({
@@ -670,35 +671,52 @@
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Adet *</label>
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={sellForm.qty}
-                  onChange={(e) => setSellForm({ ...sellForm, qty: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Birim Satış (₺) *</label>
-                <input
-                  type="number"
-                  min="0"
-                  required
-                  value={sellForm.unitSaleTL}
-                  onChange={(e) => setSellForm({ ...sellForm, unitSaleTL: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
-              </div>
-              <div className="col-span-2 sm:col-span-1 flex flex-col justify-end">
-                <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-extrabold text-emerald-800">
-                  Toplam: {formatTRY((Number(sellForm.qty) || 0) * (Number(sellForm.unitSaleTL) || 0))}
-                </div>
-              </div>
-            </div>
+            {(() => {
+              const selAcc = accessories.find((a) => a.id === sellForm.accessoryId);
+              const maxStock = Number(selAcc?.stock) || 0;
+              const overStock = selAcc && (Number(sellForm.qty) || 0) > maxStock;
+              return (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Adet * {selAcc && <span className="font-normal text-slate-500">(Stok: {maxStock})</span>}
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max={Math.max(maxStock, 1)}
+                        required
+                        value={sellForm.qty}
+                        onChange={(e) => setSellForm({ ...sellForm, qty: e.target.value })}
+                        className={`w-full px-3 py-2 text-sm border rounded-xl ${overStock ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'}`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Birim Satış (₺) *</label>
+                      <input
+                        type="number"
+                        min="0"
+                        required
+                        value={sellForm.unitSaleTL}
+                        onChange={(e) => setSellForm({ ...sellForm, unitSaleTL: e.target.value })}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1 flex flex-col justify-end">
+                      <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-extrabold text-emerald-800">
+                        Toplam: {formatTRY((Number(sellForm.qty) || 0) * (Number(sellForm.unitSaleTL) || 0))}
+                      </div>
+                    </div>
+                  </div>
+                  {overStock && (
+                    <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-2 rounded-xl">
+                      ⚠ Yetersiz stok! Bu üründen stokta en fazla <strong>{maxStock} adet</strong> bulunuyor.
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">

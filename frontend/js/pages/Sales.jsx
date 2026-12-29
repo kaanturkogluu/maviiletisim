@@ -570,7 +570,6 @@
               className="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl"
             >
               <option value="all">Tüm Satış Yöntemleri</option>
-              <option value="nakit+kart">Nakit + Kart</option>
               {SALE_METHODS.map((m) => (
                 <option key={m.id} value={m.id}>{m.label}</option>
               ))}

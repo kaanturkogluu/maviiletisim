@@ -8,6 +8,7 @@
 
   const SALE_METHODS = [
     { id: 'nakit', label: 'Nakit', hasCash: true, hasCard: false, tradeInCount: 0 },
+    { id: 'nakit+kart', label: 'Nakit + Kart', hasCash: true, hasCard: true, tradeInCount: 0 },
     { id: 'nakit+cihaz', label: 'Nakit + Cihaz', hasCash: true, hasCard: false, tradeInCount: 1 },
     { id: 'kart', label: 'Kart', hasCash: false, hasCard: true, tradeInCount: 0 },
     { id: 'nakit+cihaz+kart', label: 'Nakit + Cihaz + Kart', hasCash: true, hasCard: true, tradeInCount: 1 },

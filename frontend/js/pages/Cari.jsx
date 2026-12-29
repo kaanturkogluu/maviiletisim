@@ -291,17 +291,35 @@
             detail: `${getSaleMethodLabel(s.method)} • ${formatCurrencyDetail(s.cashCurrency, s.cashQty, s.cashRate, s.cashAmountTL)}`,
           });
         }
-        if (!isMerkez && s.cardAccountId === acc.id && s.cardAmountTL > 0) {
-          items.push({
-            id: `sale-card-${s.id}`,
-            date: s.date,
-            kind: 'satis',
-            kindLabel: 'Satış (Kart/POS)',
-            direction: 'in',
-            amountTL: s.cardAmountTL,
-            title: `${custName} — ${devLabel}`,
-            detail: `${getSaleMethodLabel(s.method)}${s.note ? ` • ${s.note}` : ''}`,
-          });
+        if (!isMerkez) {
+          if (Array.isArray(s.cardPayments) && s.cardPayments.length > 0) {
+            s.cardPayments.forEach((cp, idx) => {
+              const amt = Number(cp.amountTL) || 0;
+              if (cp.accountId === acc.id && amt > 0) {
+                items.push({
+                  id: `sale-card-${s.id}-${idx}`,
+                  date: s.date,
+                  kind: 'satis',
+                  kindLabel: 'Satış (Kart/POS)',
+                  direction: 'in',
+                  amountTL: amt,
+                  title: `${custName} — ${devLabel}`,
+                  detail: `${s.methodLabel || getSaleMethodLabel(s.method)}${s.note ? ` • ${s.note}` : ''}`,
+                });
+              }
+            });
+          } else if (s.cardAccountId === acc.id && s.cardAmountTL > 0) {
+            items.push({
+              id: `sale-card-${s.id}`,
+              date: s.date,
+              kind: 'satis',
+              kindLabel: 'Satış (Kart/POS)',
+              direction: 'in',
+              amountTL: s.cardAmountTL,
+              title: `${custName} — ${devLabel}`,
+              detail: `${s.methodLabel || getSaleMethodLabel(s.method)}${s.note ? ` • ${s.note}` : ''}`,
+            });
+          }
         }
       });
 
