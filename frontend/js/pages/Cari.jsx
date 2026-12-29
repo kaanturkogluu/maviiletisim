@@ -1,7 +1,7 @@
 (function () {
   const { useState, useEffect, useMemo } = React;
   const { formatTRY, parseAmount, normalizeTcNo, formatNumber, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, isInPeriod, formatPhoneTR, normalizePhoneDigits, findCustomerByPhone, getDaysUntilDueDay } = window.App.Utils;
-  const { Icon, Spinner, Modal, PeriodFilter } = window.App.Components;
+  const { Icon, Spinner, Modal, Pagination, PeriodFilter } = window.App.Components;
 
   const CARD_COLORS = [
     { label: 'Kurumsal Mavi', cls: 'from-brand-800 to-brand-600' },
@@ -37,6 +37,8 @@
     const [tab, setTab] = useState(initialFilter?.tab || 'cards'); // cards | virman | expenses | customers
     const [period, setPeriod] = useState('monthly');
     const [search, setSearch] = useState('');
+    const [custPage, setCustPage] = useState(1);
+    const [custPageSize, setCustPageSize] = useState(25);
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [statementAccount, setStatementAccount] = useState(null);
     const [stmtPeriod, setStmtPeriod] = useState('all');
@@ -183,13 +185,39 @@
       [filteredExpenses]
     );
 
+    const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+    const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+    const deviceMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+
+    const cariCustStats = useMemo(() => {
+      const salesMap = new Map();
+      for (let i = 0; i < sales.length; i++) {
+        const s = sales[i];
+        if (!s.customerId) continue;
+        const cur = salesMap.get(s.customerId) || { count: 0, total: 0 };
+        cur.count += 1;
+        cur.total += Number(s.totalAmountTL) || 0;
+        salesMap.set(s.customerId, cur);
+      }
+      const devMap = new Map();
+      for (let i = 0; i < devices.length; i++) {
+        const d = devices[i];
+        if (!d.purchasedFromId) continue;
+        const cur = devMap.get(d.purchasedFromId) || { count: 0, total: 0 };
+        cur.count += 1;
+        cur.total += Number(d.purchasePriceTL) || 0;
+        devMap.set(d.purchasedFromId, cur);
+      }
+      return { salesMap, devMap };
+    }, [sales, devices]);
+
     const getAccountName = (id) => {
-      const found = accounts.find((a) => a.id === id);
+      const found = accountMap.get(id);
       if (!found) return '-';
       return found.deletedAt ? `${found.name} (Silinmiş)` : found.name;
     };
-    const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
-    const getDevice = (id) => devices.find((d) => d.id === id);
+    const getCustomerName = (id) => (customerMap.get(id) || { name: '-' }).name;
+    const getDevice = (id) => deviceMap.get(id);
 
     // Format exact TL with kuruş for EFT fees (e.g. "15,50 ₺")
     const formatFeeTL = (val) => `${formatNumber(Number(val) || 0, 2)} ₺`;
@@ -820,11 +848,13 @@
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredCustomers.map((c) => {
-                    const boughtList = sales.filter((s) => s.customerId === c.id);
-                    const soldList = devices.filter((d) => d.purchasedFromId === c.id);
-                    const incomeTL = boughtList.reduce((sum, s) => sum + (Number(s.totalAmountTL) || 0), 0);
-                    const expenseTL = soldList.reduce((sum, d) => sum + (Number(d.purchasePriceTL) || 0), 0);
+                  {filteredCustomers.slice((custPage - 1) * custPageSize, custPage * custPageSize).map((c) => {
+                    const bStat = cariCustStats.salesMap.get(c.id) || { count: 0, total: 0 };
+                    const sStat = cariCustStats.devMap.get(c.id) || { count: 0, total: 0 };
+                    const boughtList = { length: bStat.count };
+                    const soldList = { length: sStat.count };
+                    const incomeTL = bStat.total;
+                    const expenseTL = sStat.total;
                     return (
                       <tr
                         key={c.id}
@@ -863,6 +893,13 @@
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={filteredCustomers.length}
+              page={custPage}
+              pageSize={custPageSize}
+              onPageChange={setCustPage}
+              onPageSizeChange={(sz) => { setCustPageSize(sz); setCustPage(1); }}
+            />
           </div>
         )}
 

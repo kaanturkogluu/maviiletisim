@@ -246,9 +246,11 @@
       };
     }, [filtered]);
 
-    const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
+    const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+    const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+    const getCustomerName = (id) => (customerMap.get(id) || { name: '-' }).name;
     const getAccountName = (id) => {
-      const a = accounts.find((x) => x.id === id);
+      const a = accountMap.get(id);
       return a ? `${a.name} (${a.cardNumber})` : 'Kart';
     };
 

@@ -129,8 +129,11 @@
       },
     ];
 
-    const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
-    const getDevice = (id) => devices.find((d) => d.id === id);
+    const customerMap = React.useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+    const deviceMap = React.useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+    const getCustomerName = (id) => (customerMap.get(id) || { name: '-' }).name;
+    const getDevice = (id) => deviceMap.get(id);
+    const recentPeriodSales = React.useMemo(() => periodSales.slice(0, 25), [periodSales]);
 
     const dueNotifications = accounts
       .filter((a) => !a.deletedAt && a.type === 'kredi_karti' && a.dueDay)
@@ -301,7 +304,7 @@
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {periodSales.map((s) => {
+                {recentPeriodSales.map((s) => {
                   const dev = getDevice(s.deviceId);
                   const profit = s.totalAmountTL - s.purchaseCostTL;
                   return (
@@ -346,7 +349,7 @@
 
           {/* Mobile Cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {periodSales.map((s) => {
+            {recentPeriodSales.map((s) => {
               const dev = getDevice(s.deviceId);
               const profit = s.totalAmountTL - s.purchaseCostTL;
               return (

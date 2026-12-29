@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class PanelApiController extends Controller
 {
@@ -83,7 +84,7 @@ class PanelApiController extends Controller
         ]);
     }
 
-    public function bootstrap(): JsonResponse
+    public function buildBootstrapData(): array
     {
         $this->ensureMerkezKasa();
 
@@ -270,7 +271,7 @@ class PanelApiController extends Controller
             'detail' => $r->detail ?? '',
         ])->values();
 
-        return response()->json([
+        return [
             'catalog' => $catalog,
             'customers' => $customers,
             'accounts' => $accounts,
@@ -285,6 +286,23 @@ class PanelApiController extends Controller
             'logs' => $logs,
             'securityPin' => $securityPin,
             'backupEmail' => $backupEmail,
+        ];
+    }
+
+    public function bootstrap(): Response
+    {
+        $json = json_encode($this->buildBootstrapData(), JSON_UNESCAPED_UNICODE);
+        $acceptEnc = (string) request()->header('Accept-Encoding', '');
+        if (str_contains($acceptEnc, 'gzip') && function_exists('gzencode')) {
+            return response(gzencode($json, 4), 200, [
+                'Content-Type' => 'application/json; charset=UTF-8',
+                'Content-Encoding' => 'gzip',
+                'Vary' => 'Accept-Encoding',
+            ]);
+        }
+
+        return response($json, 200, [
+            'Content-Type' => 'application/json; charset=UTF-8',
         ]);
     }
 

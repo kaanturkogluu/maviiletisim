@@ -25,9 +25,9 @@ class SendDailyBackupMail extends Command
             return self::FAILURE;
         }
 
-        // Pull full live snapshot from MySQL via PanelApiController::bootstrap()
+        // Pull full live snapshot from MySQL via PanelApiController::buildBootstrapData()
         $controller = app(PanelApiController::class);
-        $data = $controller->bootstrap()->getData(true);
+        $data = $controller->buildBootstrapData();
         $data['exportedAt'] = now('Europe/Istanbul')->toIso8601String();
 
         $jsonContent = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);

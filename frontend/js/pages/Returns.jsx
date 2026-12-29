@@ -79,10 +79,13 @@
     const [cariDebtTL, setCariDebtTL] = useState(''); // Müşteriye borç (Cariye Alacak)
     const [incomingDiffItems, setIncomingDiffItems] = useState([]); // Verilen cihaz pahalıysa müşteriden alınan fark
 
-    const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
-    const getDevice = (id) => devices.find((d) => d.id === id);
+    const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+    const deviceMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+    const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+    const getCustomerName = (id) => (customerMap.get(id) || { name: '-' }).name;
+    const getDevice = (id) => deviceMap.get(id);
     const getAccountName = (id) => {
-      const a = accounts.find((x) => x.id === id);
+      const a = accountMap.get(id);
       if (!a) return '-';
       return a.deletedAt ? `${a.name} (Silinmiş)` : a.name;
     };

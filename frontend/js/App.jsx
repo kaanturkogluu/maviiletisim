@@ -5,38 +5,25 @@
   const { Dashboard, DevicesPage, AccessoriesPage, SalesPage, ReturnsPage, CustomersPage, CariPage, DataCenterPage, ReportsPage, SettingsPage, LogsPage } = Pages;
   const { formatTRY, parseAmount, normalizeTcNo, getSaleMethodLabel } = Utils;
 
-  const STORAGE_KEY = 'mavi_iletisim_front_state_v1';
-
-  function loadSavedState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch (e) {
-      return null;
-    }
-  }
-
   function App() {
-    const saved = React.useMemo(() => loadSavedState(), []);
     const [activePage, setActivePage] = useState('dashboard');
     const [pageFilter, setPageFilter] = useState({});
     const [toast, setToast] = useState(null);
 
-    const [catalog, setCatalog] = useState(saved?.catalog || MockData.initialCatalog);
-    const [customers, setCustomers] = useState(saved?.customers || MockData.initialCustomers);
-    const [accounts, setAccounts] = useState(saved?.accounts || MockData.initialAccounts);
-    const [devices, setDevices] = useState(saved?.devices || MockData.initialDevices);
-    const [accessories, setAccessories] = useState(saved?.accessories || MockData.initialAccessories);
-    const [sales, setSales] = useState(saved?.sales || MockData.initialSales);
-    const [returns, setReturns] = useState(saved?.returns || MockData.initialReturns);
-    const [virmans, setVirmans] = useState(saved?.virmans || MockData.initialVirmans);
-    const [expenses, setExpenses] = useState(saved?.expenses || MockData.initialExpenses || []);
-    const [accessorySales, setAccessorySales] = useState(saved?.accessorySales || MockData.initialAccessorySales || []);
-    const [debtPayments, setDebtPayments] = useState(saved?.debtPayments || []);
-    const [logs, setLogs] = useState(saved?.logs || MockData.initialLogs);
-    const [securityPin, setSecurityPin] = useState(saved?.securityPin || '1234');
-    const [backupEmail, setBackupEmail] = useState(saved?.backupEmail || '');
+    const [catalog, setCatalog] = useState(MockData.initialCatalog);
+    const [customers, setCustomers] = useState(MockData.initialCustomers);
+    const [accounts, setAccounts] = useState(MockData.initialAccounts);
+    const [devices, setDevices] = useState(MockData.initialDevices);
+    const [accessories, setAccessories] = useState(MockData.initialAccessories);
+    const [sales, setSales] = useState(MockData.initialSales);
+    const [returns, setReturns] = useState(MockData.initialReturns);
+    const [virmans, setVirmans] = useState(MockData.initialVirmans);
+    const [expenses, setExpenses] = useState(MockData.initialExpenses || []);
+    const [accessorySales, setAccessorySales] = useState(MockData.initialAccessorySales || []);
+    const [debtPayments, setDebtPayments] = useState([]);
+    const [logs, setLogs] = useState(MockData.initialLogs);
+    const [securityPin, setSecurityPin] = useState('1234');
+    const [backupEmail, setBackupEmail] = useState('');
 
     // Laravel + MySQL API state
     const [apiMode, setApiMode] = useState('loading'); // loading | mysql | offline
@@ -108,19 +95,15 @@
       return () => { cancelled = true; };
     }, []);
 
-    // 2. Persist to localStorage (cache/offline) + debounced sync to Laravel MySQL (/api/sync)
+    // 2. Debounced sync directly to Laravel MySQL (/api/sync) — no localStorage overhead!
     useEffect(() => {
-      const snapshot = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-      } catch (e) {}
-
       if (apiMode !== 'mysql' || !hydratedFromDbRef.current) return;
       if (skipNextSyncRef.current) {
         skipNextSyncRef.current = false;
         return;
       }
 
+      const snapshot = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail };
       setSyncStatus('saving');
       const timer = setTimeout(() => {
         fetch('/api/sync', {
@@ -144,13 +127,12 @@
           .catch(() => {
             setSyncStatus('error');
           });
-      }, 250);
+      }, 300);
 
       return () => clearTimeout(timer);
     }, [apiMode, catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail]);
 
     const handleResetAllData = () => {
-      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
       skipNextSyncRef.current = true;
       setCatalog(MockData.initialCatalog);
       setCustomers(MockData.initialCustomers);
@@ -1417,6 +1399,14 @@
           onCancel={() => resolveConfirm(false)}
         />
 
+        {apiMode === 'loading' ? (
+          <div className="bg-white rounded-2xl border border-slate-200 p-10 shadow-xs flex flex-col items-center justify-center gap-3 text-center">
+            <div className="w-8 h-8 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin" />
+            <div className="text-sm font-bold text-slate-800">MySQL verileri yükleniyor...</div>
+            <div className="text-xs text-slate-500">Lütfen bekleyin, panel hazırlanıyor.</div>
+          </div>
+        ) : (
+        <>
         {activePage === 'dashboard' && (
           <Dashboard
             devices={devices}
@@ -1612,6 +1602,8 @@
 
         {activePage === 'logs' && (
           <LogsPage logs={logs} />
+        )}
+        </>
         )}
       </Layout>
     );

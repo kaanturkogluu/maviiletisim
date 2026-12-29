@@ -351,9 +351,12 @@
       return [...devRows, ...accRows].sort((a, b) => new Date(b.date) - new Date(a.date));
     }, [filteredSales, filteredAccessorySales]);
 
-    const getCustomerName = (id) => (customers.find((c) => c.id === id) || { name: '-' }).name;
-    const getDevice = (id) => devices.find((d) => d.id === id);
-    const getAccountName = (id) => (accounts.find((a) => a.id === id) || { name: '-' }).name;
+    const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
+    const deviceMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+    const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+    const getCustomerName = (id) => (customerMap.get(id) || { name: '-' }).name;
+    const getDevice = (id) => deviceMap.get(id);
+    const getAccountName = (id) => (accountMap.get(id) || { name: '-' }).name;
 
     // Build line-by-line device history for the pendingDevice confirmation modal
     const pendingDeviceHistory = useMemo(() => {
