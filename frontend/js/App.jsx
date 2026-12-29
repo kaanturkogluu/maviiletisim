@@ -25,11 +25,12 @@
     const [securityPin, setSecurityPin] = useState('1234');
     const [backupEmail, setBackupEmail] = useState('');
 
-    // Laravel + MySQL API state
+    // Laravel + MySQL API state (Concurrent-safe Delta Sync — PC & Mobil aynı anda çalışabilir!)
     const [apiMode, setApiMode] = useState('loading'); // loading | mysql | offline
     const [syncStatus, setSyncStatus] = useState('idle'); // idle | saving | saved | error
     const hydratedFromDbRef = useRef(false);
     const skipNextSyncRef = useRef(false);
+    const prevSyncedRef = useRef(null);
 
     const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -55,10 +56,8 @@
       form.submit();
     };
 
-    // 1. Initial load from Laravel MySQL API (/api/bootstrap)
-    useEffect(() => {
-      let cancelled = false;
-      fetch('/api/bootstrap', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    const hydrateFromServer = () => {
+      return fetch('/api/bootstrap', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then((res) => {
           if (res.status === 401 || res.status === 419) {
             window.location.href = '/login';
@@ -68,34 +67,68 @@
           return res.json();
         })
         .then((data) => {
-          if (cancelled || !data) return;
+          if (!data) return;
           skipNextSyncRef.current = true;
           hydratedFromDbRef.current = true;
-          if (data.catalog) setCatalog(data.catalog);
-          if (Array.isArray(data.customers)) setCustomers(data.customers);
-          if (Array.isArray(data.accounts) && data.accounts.length > 0) setAccounts(data.accounts);
-          if (Array.isArray(data.devices)) setDevices(data.devices);
-          if (Array.isArray(data.accessories)) setAccessories(data.accessories);
-          if (Array.isArray(data.sales)) setSales(data.sales);
-          if (Array.isArray(data.returns)) setReturns(data.returns);
-          if (Array.isArray(data.virmans)) setVirmans(data.virmans);
-          if (Array.isArray(data.expenses)) setExpenses(data.expenses);
-          if (Array.isArray(data.accessorySales)) setAccessorySales(data.accessorySales);
-          if (Array.isArray(data.debtPayments)) setDebtPayments(data.debtPayments);
-          if (Array.isArray(data.logs)) setLogs(data.logs);
-          if (data.securityPin) setSecurityPin(data.securityPin);
-          if (typeof data.backupEmail === 'string') setBackupEmail(data.backupEmail);
+          const nextCatalog = data.catalog || MockData.initialCatalog;
+          const nextCustomers = Array.isArray(data.customers) ? data.customers : [];
+          const nextAccounts = Array.isArray(data.accounts) && data.accounts.length > 0 ? data.accounts : MockData.initialAccounts;
+          const nextDevices = Array.isArray(data.devices) ? data.devices : [];
+          const nextAccessories = Array.isArray(data.accessories) ? data.accessories : [];
+          const nextSales = Array.isArray(data.sales) ? data.sales : [];
+          const nextReturns = Array.isArray(data.returns) ? data.returns : [];
+          const nextVirmans = Array.isArray(data.virmans) ? data.virmans : [];
+          const nextExpenses = Array.isArray(data.expenses) ? data.expenses : [];
+          const nextAccessorySales = Array.isArray(data.accessorySales) ? data.accessorySales : [];
+          const nextDebtPayments = Array.isArray(data.debtPayments) ? data.debtPayments : [];
+          const nextLogs = Array.isArray(data.logs) ? data.logs : [];
+          const nextPin = data.securityPin || '1234';
+          const nextBackupEmail = typeof data.backupEmail === 'string' ? data.backupEmail : '';
+
+          prevSyncedRef.current = {
+            catalog: nextCatalog,
+            customers: nextCustomers,
+            accounts: nextAccounts,
+            devices: nextDevices,
+            accessories: nextAccessories,
+            sales: nextSales,
+            returns: nextReturns,
+            virmans: nextVirmans,
+            expenses: nextExpenses,
+            accessorySales: nextAccessorySales,
+            debtPayments: nextDebtPayments,
+            logs: nextLogs,
+            securityPin: nextPin,
+            backupEmail: nextBackupEmail,
+          };
+
+          setCatalog(nextCatalog);
+          setCustomers(nextCustomers);
+          setAccounts(nextAccounts);
+          setDevices(nextDevices);
+          setAccessories(nextAccessories);
+          setSales(nextSales);
+          setReturns(nextReturns);
+          setVirmans(nextVirmans);
+          setExpenses(nextExpenses);
+          setAccessorySales(nextAccessorySales);
+          setDebtPayments(nextDebtPayments);
+          setLogs(nextLogs);
+          setSecurityPin(nextPin);
+          setBackupEmail(nextBackupEmail);
           setApiMode('mysql');
           setSyncStatus('saved');
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setApiMode('offline');
         });
-      return () => { cancelled = true; };
+    };
+
+    // 1. Initial load from Laravel MySQL API (/api/bootstrap)
+    useEffect(() => {
+      hydrateFromServer().catch(() => {
+        setApiMode('offline');
+      });
     }, []);
 
-    // 2. Debounced sync directly to Laravel MySQL (/api/sync) — no localStorage overhead!
+    // 2. Concurrent-safe DELTA sync: sends ONLY changed/new rows + atomic account balance deltas!
     useEffect(() => {
       if (apiMode !== 'mysql' || !hydratedFromDbRef.current) return;
       if (skipNextSyncRef.current) {
@@ -103,7 +136,72 @@
         return;
       }
 
-      const snapshot = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail };
+      const prev = prevSyncedRef.current || {};
+      const deltaPayload = {};
+
+      const diffArray = (key, curArr, prevArr) => {
+        if (curArr === prevArr) return;
+        const prevMap = new Map((prevArr || []).map((x) => [x.id, x]));
+        const changed = curArr.filter((item) => prevMap.get(item.id) !== item);
+        if (changed.length > 0) deltaPayload[key] = changed;
+      };
+
+      if (catalog !== prev.catalog) deltaPayload.catalog = catalog;
+      if (securityPin !== prev.securityPin) deltaPayload.securityPin = securityPin;
+      if (backupEmail !== prev.backupEmail) deltaPayload.backupEmail = backupEmail;
+
+      diffArray('customers', customers, prev.customers);
+      diffArray('devices', devices, prev.devices);
+      diffArray('accessories', accessories, prev.accessories);
+      diffArray('sales', sales, prev.sales);
+      diffArray('returns', returns, prev.returns);
+      diffArray('virmans', virmans, prev.virmans);
+      diffArray('expenses', expenses, prev.expenses);
+      diffArray('accessorySales', accessorySales, prev.accessorySales);
+      diffArray('debtPayments', debtPayments, prev.debtPayments);
+      diffArray('logs', logs, prev.logs);
+
+      // Accounts: separate metadata/create/soft-delete from atomic balance deltas!
+      if (accounts !== prev.accounts) {
+        const prevAccMap = new Map((prev.accounts || []).map((a) => [a.id, a]));
+        const metaChanged = [];
+        const balanceDeltas = [];
+        accounts.forEach((a) => {
+          const old = prevAccMap.get(a.id);
+          if (!old) {
+            metaChanged.push(a);
+          } else if (old !== a) {
+            const metaSame =
+              old.name === a.name &&
+              old.bankName === a.bankName &&
+              old.type === a.type &&
+              old.cardNumber === a.cardNumber &&
+              old.defaultEftFee === a.defaultEftFee &&
+              old.creditLimit === a.creditLimit &&
+              old.statementDay === a.statementDay &&
+              old.dueDay === a.dueDay &&
+              old.color === a.color &&
+              old.deletedAt === a.deletedAt;
+            if (metaSame) {
+              const bDiff = Math.round(((Number(a.balance) || 0) - (Number(old.balance) || 0)) * 100) / 100;
+              const inDiff = Math.round(((Number(a.monthIn) || 0) - (Number(old.monthIn) || 0)) * 100) / 100;
+              const outDiff = Math.round(((Number(a.monthOut) || 0) - (Number(old.monthOut) || 0)) * 100) / 100;
+              if (bDiff !== 0 || inDiff !== 0 || outDiff !== 0) {
+                balanceDeltas.push({ id: a.id, balanceDelta: bDiff, monthInDelta: inDiff, monthOutDelta: outDiff });
+              }
+            } else {
+              metaChanged.push(a);
+            }
+          }
+        });
+        if (metaChanged.length > 0) deltaPayload.accounts = metaChanged;
+        if (balanceDeltas.length > 0) deltaPayload.accountDeltas = balanceDeltas;
+      }
+
+      if (Object.keys(deltaPayload).length === 0) return;
+
+      prevSyncedRef.current = { catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail };
+
       setSyncStatus('saving');
       const timer = setTimeout(() => {
         fetch('/api/sync', {
@@ -114,7 +212,7 @@
             Accept: 'application/json',
             'X-CSRF-TOKEN': getCsrfToken(),
           },
-          body: JSON.stringify(snapshot),
+          body: JSON.stringify(deltaPayload),
         })
           .then((res) => {
             if (res.status === 401 || res.status === 419) {
@@ -127,7 +225,7 @@
           .catch(() => {
             setSyncStatus('error');
           });
-      }, 300);
+      }, 200);
 
       return () => clearTimeout(timer);
     }, [apiMode, catalog, customers, accounts, devices, accessories, sales, returns, virmans, expenses, accessorySales, debtPayments, logs, securityPin, backupEmail]);

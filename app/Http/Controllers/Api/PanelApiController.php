@@ -353,6 +353,24 @@ class PanelApiController extends Controller
                 ], ['name', 'tc_no', 'phone', 'type', 'note', 'debt_to_customer_tl', 'updated_at']);
             }
 
+            if (isset($payload['accountDeltas']) && is_array($payload['accountDeltas'])) {
+                foreach ($payload['accountDeltas'] as $delta) {
+                    $accId = (string) ($delta['id'] ?? '');
+                    if ($accId === '') continue;
+                    $bDiff = round((float) ($delta['balanceDelta'] ?? 0), 2);
+                    $inDiff = round((float) ($delta['monthInDelta'] ?? 0), 2);
+                    $outDiff = round((float) ($delta['monthOutDelta'] ?? 0), 2);
+                    if ($bDiff != 0.0 || $inDiff != 0.0 || $outDiff != 0.0) {
+                        DB::table('accounts')->where('id', $accId)->update([
+                            'balance' => DB::raw('ROUND(balance + ' . $bDiff . ', 2)'),
+                            'month_in' => DB::raw('GREATEST(0, ROUND(month_in + ' . $inDiff . ', 2))'),
+                            'month_out' => DB::raw('GREATEST(0, ROUND(month_out + ' . $outDiff . ', 2))'),
+                            'updated_at' => $now,
+                        ]);
+                    }
+                }
+            }
+
             if (isset($payload['accounts']) && is_array($payload['accounts'])) {
                 $this->syncTable('accounts', $payload['accounts'], fn ($a) => [
                     'id' => (string) ($a['id'] ?? ''),
@@ -608,8 +626,6 @@ class PanelApiController extends Controller
     private function syncTable(string $table, array $items, callable $mapper, array $updateCols): void
     {
         $rows = [];
-        $ids = [];
-        $now = now();
         $preserveExplicitDeletedAt = ($table === 'accounts');
 
         foreach ($items as $item) {
@@ -621,24 +637,17 @@ class PanelApiController extends Controller
                 $mapped['deleted_at'] = null;
             }
             $rows[] = $mapped;
-            $ids[] = $mapped['id'];
+        }
+
+        if (empty($rows)) {
+            return;
         }
 
         if (!$preserveExplicitDeletedAt && !in_array('deleted_at', $updateCols, true)) {
             $updateCols[] = 'deleted_at';
         }
 
-        // Soft delete ONLY — never permanently delete rows from MySQL!
-        if (empty($ids)) {
-            DB::table($table)->whereNull('deleted_at')->update(['deleted_at' => $now, 'updated_at' => $now]);
-            return;
-        }
-
-        DB::table($table)
-            ->whereNull('deleted_at')
-            ->whereNotIn('id', $ids)
-            ->update(['deleted_at' => $now, 'updated_at' => $now]);
-
+        // Concurrent-safe upsert ONLY — never mass-delete rows created by another device!
         foreach (array_chunk($rows, 200) as $chunk) {
             DB::table($table)->upsert($chunk, ['id'], $updateCols);
         }
