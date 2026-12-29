@@ -14,8 +14,9 @@ class DailyBackupMail extends Mailable
     use Queueable, SerializesModels;
 
     public function __construct(
-        public string $jsonContent,
+        public string $attachmentContent,
         public string $fileName,
+        public string $mimeType,
         public array $stats,
         public string $dateLabel,
     ) {}
@@ -37,8 +38,8 @@ class DailyBackupMail extends Mailable
     public function attachments(): array
     {
         return [
-            Attachment::fromData(fn () => $this->jsonContent, $this->fileName)
-                ->withMime('application/json'),
+            Attachment::fromData(fn () => $this->attachmentContent, $this->fileName)
+                ->withMime($this->mimeType),
         ];
     }
 }

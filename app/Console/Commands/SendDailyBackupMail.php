@@ -30,17 +30,44 @@ class SendDailyBackupMail extends Command
         $data = $controller->buildBootstrapData();
         $data['exportedAt'] = now('Europe/Istanbul')->toIso8601String();
 
-        $jsonContent = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        $devices = collect($data['devices'] ?? []);
+        $accSales = collect($data['accessorySales'] ?? []);
+        $stats = [
+            'devices' => $devices->count(),
+            'inStockDevices' => $devices->filter(fn ($d) => ($d['status'] ?? '') === 'Stokta')->count(),
+            'customers' => count($data['customers'] ?? []),
+            'sales' => count($data['sales'] ?? []),
+            'accessorySales' => $accSales->filter(fn ($a) => empty($a['isGift']))->count(),
+            'returns' => count($data['returns'] ?? []),
+            'virmans' => count($data['virmans'] ?? []),
+            'expenses' => count($data['expenses'] ?? []),
+        ];
+        unset($devices, $accSales);
+
+        $jsonContent = json_encode($data, JSON_UNESCAPED_UNICODE);
+        unset($data);
+
         $dateStamp = now('Europe/Istanbul')->format('Y-m-d');
         $dateLabel = now('Europe/Istanbul')->format('d.m.Y H:i');
-        $fileName = "mavi-iletisim-yedek-{$dateStamp}.json";
+
+        // Use gzip automatically when backup >= 2 MB (keeps 100k+ backups under ~3 MB for SMTP limits!)
+        if (strlen($jsonContent) >= 2 * 1024 * 1024 && function_exists('gzencode')) {
+            $attachmentContent = gzencode($jsonContent, 6);
+            $fileName = "mavi-iletisim-yedek-{$dateStamp}.json.gz";
+            $mimeType = 'application/gzip';
+        } else {
+            $attachmentContent = $jsonContent;
+            $fileName = "mavi-iletisim-yedek-{$dateStamp}.json";
+            $mimeType = 'application/json';
+        }
+        unset($jsonContent);
 
         // Save local backup copy under storage/app/backups (keep last 30 files)
         $backupDir = storage_path('app/backups');
         if (!File::isDirectory($backupDir)) {
             File::makeDirectory($backupDir, 0755, true);
         }
-        File::put($backupDir . DIRECTORY_SEPARATOR . $fileName, $jsonContent);
+        File::put($backupDir . DIRECTORY_SEPARATOR . $fileName, $attachmentContent);
 
         $allFiles = collect(File::files($backupDir))
             ->sortByDesc(fn ($f) => $f->getMTime())
@@ -51,20 +78,8 @@ class SendDailyBackupMail extends Command
             }
         }
 
-        $devices = $data['devices'] ?? [];
-        $stats = [
-            'devices' => count($devices),
-            'inStockDevices' => count(array_filter($devices, fn ($d) => ($d['status'] ?? '') === 'Stokta')),
-            'customers' => count($data['customers'] ?? []),
-            'sales' => count($data['sales'] ?? []),
-            'accessorySales' => count(array_filter($data['accessorySales'] ?? [], fn ($a) => empty($a['isGift']))),
-            'returns' => count($data['returns'] ?? []),
-            'virmans' => count($data['virmans'] ?? []),
-            'expenses' => count($data['expenses'] ?? []),
-        ];
-
         try {
-            Mail::to($targetEmail)->send(new DailyBackupMail($jsonContent, $fileName, $stats, $dateLabel));
+            Mail::to($targetEmail)->send(new DailyBackupMail($attachmentContent, $fileName, $mimeType, $stats, $dateLabel));
 
             DB::table('activity_logs')->insert([
                 'id' => 'log-bkp-' . time(),

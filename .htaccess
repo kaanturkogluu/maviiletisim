@@ -1,0 +1,35 @@
+# =====================================================================
+# Mavi İletişim — Hostinger Paylaşımlı Hosting Kök .htaccess
+# Tüm istekleri güvenli şekilde Laravel'in public/ klasörüne yönlendirir
+# =====================================================================
+
+Options -Indexes -MultiViews
+
+# Hassas dosya ve klasörlere doğrudan erişimi engelle
+<FilesMatch "^\.env|\.git|composer\.(json|lock)|artisan|phpunit\.xml|package(-lock)?\.json|\.sql$|\.log$|yedek.*\.json$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Hassas klasörlere doğrudan erişimi engelle
+    RewriteRule ^(\.git|app|bootstrap|config|database|resources|routes|storage|tests|vendor)(/|$) - [F,L,NC]
+
+    # HTTPS zorunlu yönlendirme (Hostinger'da SSL aktif olduktan sonra aşağıdaki 2 satırın başındaki # işaretini kaldırın)
+    # RewriteCond %{HTTPS} !=on
+    # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Authorization header'ı PHP'ye ilet
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Tüm istekleri Laravel public/ klasörüne yönlendir
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Gzip sıkıştırma (Hostinger Apache üzerinde ekstra hız için)
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json
+</IfModule>
