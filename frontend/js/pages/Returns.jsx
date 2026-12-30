@@ -10,7 +10,7 @@
     getBatteryBadgeClass,
     getStatusBadgeClass,
   } = window.App.Utils;
-  const { Icon, Spinner, LoadingBanner, Modal, Pagination, Select2, CurrencyAmountInput } = window.App.Components;
+  const { Icon, Spinner, LoadingBanner, Modal, Pagination, ScanButton, Select2, CurrencyAmountInput } = window.App.Components;
 
   function createEmptyCashOut(defaultTL = 0) {
     return {
@@ -113,8 +113,9 @@
       setOpen(true);
     };
 
-    const handleStockSearch = () => {
-      const clean = stockQuery.replace(/^#/, '').trim().toLowerCase();
+    const handleStockSearch = (overrideQuery = null) => {
+      const rawInput = typeof overrideQuery === 'string' ? overrideQuery : stockQuery;
+      const clean = rawInput.replace(/^#/, '').trim().toLowerCase();
       if (!clean) {
         setSearchError('Lütfen geri almak istediğiniz satılmış cihazın stok kodunu yazın (Örn: 1122, 3410).');
         return;
@@ -618,12 +619,22 @@
                 <button
                   type="button"
                   disabled={searching}
-                  onClick={handleStockSearch}
+                  onClick={() => handleStockSearch()}
                   className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-70 shrink-0"
                 >
                   {searching ? <Spinner className="w-4 h-4 text-white" /> : <Icon name="search" className="w-4 h-4" />}
                   <span>{searching ? 'Aranıyor...' : 'Ara'}</span>
                 </button>
+                <ScanButton
+                  title="IMEI / Seri No Barkod Okut"
+                  onClick={async () => {
+                    const code = await window.App.scanBarcode?.({ title: 'Geri Alınacak Cihaz IMEI / Seri No Okut' });
+                    if (code) {
+                      setStockQuery(code);
+                      handleStockSearch(code);
+                    }
+                  }}
+                />
               </div>
 
               {searchError && (

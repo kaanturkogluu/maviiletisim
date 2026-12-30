@@ -678,6 +678,191 @@
     );
   }
 
+  function BarcodeScannerModal({ open, title, hint, onDetected, onClose }) {
+    const [camError, setCamError] = useState('');
+    const [camActive, setCamActive] = useState(false);
+    const [manualCode, setManualCode] = useState('');
+    const scannerRef = React.useRef(null);
+    const handledRef = React.useRef(false);
+    const readerId = 'mavi-barcode-reader-box';
+
+    const playBeep = () => {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 1046;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 110);
+      } catch (e) {}
+    };
+
+    const stopScanner = async () => {
+      const inst = scannerRef.current;
+      scannerRef.current = null;
+      if (inst) {
+        try { await inst.stop(); } catch (e) {}
+        try { inst.clear(); } catch (e) {}
+      }
+      setCamActive(false);
+    };
+
+    React.useEffect(() => {
+      if (!open) {
+        stopScanner();
+        return;
+      }
+      handledRef.current = false;
+      setCamError('');
+      setManualCode('');
+
+      if (typeof window.Html5Qrcode === 'undefined') {
+        setCamError('Kamera barkod kütüphanesi yüklenemedi. Aşağıdan USB/Bluetooth el okuyucu ile okutabilirsiniz.');
+        return;
+      }
+
+      const timer = setTimeout(() => {
+        try {
+          const qr = new window.Html5Qrcode(readerId);
+          scannerRef.current = qr;
+          const cfg = {
+            fps: 12,
+            qrbox: { width: 260, height: 130 },
+            aspectRatio: 1.5,
+          };
+          qr.start(
+            { facingMode: 'environment' },
+            cfg,
+            (decodedText) => {
+              if (handledRef.current) return;
+              const clean = String(decodedText || '').trim();
+              if (!clean) return;
+              handledRef.current = true;
+              playBeep();
+              stopScanner().finally(() => onDetected(clean));
+            },
+            () => {}
+          )
+            .then(() => setCamActive(true))
+            .catch((err) => {
+              const msg = String(err || '');
+              if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+                setCamError('Kamera erişimi için HTTPS (SSL) bağlantısı gereklidir. USB/Bluetooth el okuyucu ile aşağıdan okutabilirsiniz.');
+              } else if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('notallowed')) {
+                setCamError('Kamera izni verilmedi. Tarayıcı adres çubuğundan kamera iznini açın veya aşağıdan el okuyucu kullanın.');
+              } else {
+                setCamError('Kamera başlatılamadı (cihazda kamera olmayabilir). USB/Bluetooth el okuyucu ile aşağıdan okutabilirsiniz.');
+              }
+            });
+        } catch (e) {
+          setCamError('Kamera açılamadı. USB/Bluetooth el okuyucu ile aşağıdan okutabilirsiniz.');
+        }
+      }, 150);
+
+      return () => {
+        clearTimeout(timer);
+        stopScanner();
+      };
+    }, [open]);
+
+    if (!open) return null;
+
+    const handleManualSubmit = (e) => {
+      e.preventDefault();
+      const clean = manualCode.trim();
+      if (!clean) return;
+      playBeep();
+      stopScanner().finally(() => onDetected(clean));
+    };
+
+    return (
+      <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/70 backdrop-blur-[2px] p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="px-5 py-3.5 bg-brand-900 text-white flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold">{title || 'Barkod / IMEI Okut'}</h3>
+              <p className="text-[11px] text-blue-200">{hint || 'Kamerayı barkoda tutun veya el okuyucu ile okutun'}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => stopScanner().finally(onClose)}
+              className="px-2.5 py-1 text-xs font-bold rounded-lg bg-white/15 hover:bg-white/25"
+            >
+              Kapat
+            </button>
+          </div>
+
+          <div className="p-4 space-y-3.5">
+            {/* Kamera Alanı */}
+            <div className="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-200 min-h-[210px] flex items-center justify-center">
+              <div id={readerId} className="w-full" />
+              {!camActive && !camError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-slate-300">
+                  <Spinner className="w-6 h-6 text-white" />
+                  <span>Arka kamera başlatılıyor...</span>
+                </div>
+              )}
+            </div>
+
+            {camError && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium px-3 py-2 rounded-xl">
+                ⚠ {camError}
+              </div>
+            )}
+
+            {/* USB / Bluetooth El Barkod Okuyucu Alanı */}
+            <form onSubmit={handleManualSubmit} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <label className="block text-[11px] font-bold text-slate-700">
+                USB / Bluetooth El Barkod Okuyucu (veya Manuel Giriş)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  autoFocus
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  placeholder="El okuyucu ile okutup Enter'a basın..."
+                  className="flex-1 px-3 py-2 text-xs font-mono font-bold bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-3.5 py-2 text-xs font-bold rounded-lg bg-brand-600 text-white hover:bg-brand-700"
+                >
+                  Aktar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function ScanButton({ onClick, title = 'Barkod / IMEI Okut', compact = false }) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        title={title}
+        className={`inline-flex items-center justify-center gap-1 rounded-xl border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 font-bold transition shrink-0 ${
+          compact ? 'px-2.5 py-2 text-xs' : 'px-3 py-2 text-xs'
+        }`}
+      >
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+          <path strokeLinecap="round" d="M7 8v8M10 8v8M14 8v8M17 8v8" />
+        </svg>
+        {!compact && <span>Okut</span>}
+      </button>
+    );
+  }
+
   window.App.Components = {
     NAV_ITEMS,
     Icon,
@@ -685,6 +870,8 @@
     LoadingBanner,
     Modal,
     ConfirmModal,
+    BarcodeScannerModal,
+    ScanButton,
     Pagination,
     Select2,
     PeriodFilter,

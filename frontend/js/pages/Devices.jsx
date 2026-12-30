@@ -17,7 +17,7 @@
     DEVICE_REGIONS,
     DEVICE_INVOICE_TYPES,
   } = window.App.Utils;
-  const { Icon, Spinner, Modal, Pagination, Select2, CurrencyAmountInput } = window.App.Components;
+  const { Icon, Spinner, Modal, Pagination, ScanButton, Select2, CurrencyAmountInput } = window.App.Components;
 
   function getNowDateTimeLocal() {
     const now = new Date();
@@ -453,20 +453,29 @@
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-            <div className="sm:col-span-2 relative">
-              <span className="absolute left-3 top-2.5 text-slate-400">
-                {searchLoading ? <Spinner className="w-4 h-4 text-brand-600" /> : <Icon name="search" className="w-4 h-4" />}
-              </span>
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={isPhone ? 'Model, IMEI, stok kodu veya renk ara...' : 'Model, Seri No, stok kodu veya renk ara...'}
-                className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            <div className="sm:col-span-2 flex items-center gap-2">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-2.5 text-slate-400">
+                  {searchLoading ? <Spinner className="w-4 h-4 text-brand-600" /> : <Icon name="search" className="w-4 h-4" />}
+                </span>
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={isPhone ? 'Model, IMEI, stok kodu veya renk ara...' : 'Model, Seri No, stok kodu veya renk ara...'}
+                  className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+                />
+                {searchLoading && (
+                  <span className="absolute right-3 top-2.5 text-[11px] font-semibold text-brand-600">Aranıyor...</span>
+                )}
+              </div>
+              <ScanButton
+                title={isPhone ? 'IMEI / Barkod Okutarak Ara' : 'Seri No / Barkod Okutarak Ara'}
+                onClick={async () => {
+                  const code = await window.App.scanBarcode?.({ title: isPhone ? 'IMEI / Barkod ile Ara' : 'Seri No ile Ara' });
+                  if (code) setSearch(code);
+                }}
               />
-              {searchLoading && (
-                <span className="absolute right-3 top-2.5 text-[11px] font-semibold text-brand-600">Aranıyor...</span>
-              )}
             </div>
 
             <select
@@ -1270,37 +1279,67 @@
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Seri No {!isPhone && <span className="text-rose-500">*</span>}
                   </label>
-                  <input
-                    type="text"
-                    required={!isPhone}
-                    value={form.serialNo}
-                    onChange={(e) => setForm({ ...form, serialNo: e.target.value, ...(!isPhone ? { stockCodeManual: '' } : {}) })}
-                    placeholder="Cihaz seri numarası"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      required={!isPhone}
+                      value={form.serialNo}
+                      onChange={(e) => setForm({ ...form, serialNo: e.target.value, ...(!isPhone ? { stockCodeManual: '' } : {}) })}
+                      placeholder="Cihaz seri numarası"
+                      className="flex-1 min-w-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                    />
+                    <ScanButton
+                      compact
+                      title="Seri No Barkod Okut"
+                      onClick={async () => {
+                        const code = await window.App.scanBarcode?.({ title: 'Seri No Barkod Okut' });
+                        if (code) setForm((prev) => ({ ...prev, serialNo: code, ...(!isPhone ? { stockCodeManual: '' } : {}) }));
+                      }}
+                    />
+                  </div>
                 </div>
                 {isPhone && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">IMEI 1</label>
-                    <input
-                      type="text"
-                      value={form.imei}
-                      onChange={(e) => setForm({ ...form, imei: e.target.value, stockCodeManual: '' })}
-                      placeholder="15 haneli IMEI 1"
-                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                    />
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={form.imei}
+                        onChange={(e) => setForm({ ...form, imei: e.target.value, stockCodeManual: '' })}
+                        placeholder="15 haneli IMEI 1"
+                        className="flex-1 min-w-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                      />
+                      <ScanButton
+                        compact
+                        title="IMEI 1 Barkod Okut"
+                        onClick={async () => {
+                          const code = await window.App.scanBarcode?.({ title: 'IMEI 1 Barkod Okut' });
+                          if (code) setForm((prev) => ({ ...prev, imei: code, stockCodeManual: '' }));
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
                 {isPhone && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">IMEI 2</label>
-                    <input
-                      type="text"
-                      value={form.imei2}
-                      onChange={(e) => setForm({ ...form, imei2: e.target.value })}
-                      placeholder="Çift SIM ise IMEI 2"
-                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
-                    />
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={form.imei2}
+                        onChange={(e) => setForm({ ...form, imei2: e.target.value })}
+                        placeholder="Çift SIM ise IMEI 2"
+                        className="flex-1 min-w-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:outline-none"
+                      />
+                      <ScanButton
+                        compact
+                        title="IMEI 2 Barkod Okut"
+                        onClick={async () => {
+                          const code = await window.App.scanBarcode?.({ title: 'IMEI 2 Barkod Okut' });
+                          if (code) setForm((prev) => ({ ...prev, imei2: code }));
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
                 <div>

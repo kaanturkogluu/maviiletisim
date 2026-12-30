@@ -1,7 +1,7 @@
 (function () {
   const { useState, useEffect, useRef } = React;
   const { MockData, Components, Pages, Utils } = window.App;
-  const { Layout, ConfirmModal } = Components;
+  const { Layout, ConfirmModal, BarcodeScannerModal } = Components;
   const { Dashboard, DevicesPage, AccessoriesPage, SalesPage, ReturnsPage, CustomersPage, CariPage, DataCenterPage, ReportsPage, SettingsPage, LogsPage } = Pages;
   const { formatTRY, parseAmount, normalizeTcNo, getSaleMethodLabel } = Utils;
 
@@ -262,6 +262,10 @@
     const [confirmState, setConfirmState] = useState(null);
     const confirmResolverRef = useRef(null);
 
+    // Centralized barcode/IMEI scanner modal (Promise-based via window.App.scanBarcode)
+    const [scanState, setScanState] = useState(null);
+    const scanResolverRef = useRef(null);
+
     useEffect(() => {
       window.App.confirm = (opts = {}) =>
         new Promise((resolve) => {
@@ -275,8 +279,17 @@
             tone: opts.tone || 'brand',
           });
         });
+      window.App.scanBarcode = (opts = {}) =>
+        new Promise((resolve) => {
+          scanResolverRef.current = resolve;
+          setScanState({
+            title: opts.title || 'Barkod / IMEI Okut',
+            hint: opts.hint || 'Kamerayı barkoda tutun veya el okuyucu ile okutun',
+          });
+        });
       return () => {
         window.App.confirm = null;
+        window.App.scanBarcode = null;
       };
     }, []);
 
@@ -285,6 +298,13 @@
       confirmResolverRef.current = null;
       setConfirmState(null);
       if (fn) fn(val);
+    };
+
+    const resolveScan = (code) => {
+      const fn = scanResolverRef.current;
+      scanResolverRef.current = null;
+      setScanState(null);
+      if (fn) fn(code);
     };
 
     const showToast = (msg) => {
@@ -1495,6 +1515,14 @@
           tone={confirmState?.tone}
           onConfirm={() => resolveConfirm(true)}
           onCancel={() => resolveConfirm(false)}
+        />
+
+        <BarcodeScannerModal
+          open={!!scanState}
+          title={scanState?.title}
+          hint={scanState?.hint}
+          onDetected={(code) => resolveScan(code)}
+          onClose={() => resolveScan(null)}
         />
 
         {apiMode === 'loading' ? (

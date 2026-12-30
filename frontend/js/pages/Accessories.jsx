@@ -1,13 +1,14 @@
 (function () {
   const { useState, useMemo } = React;
   const { formatTRY } = window.App.Utils;
-  const { Icon, Spinner, Modal, Select2 } = window.App.Components;
+  const { Icon, Spinner, Modal, ScanButton, Select2 } = window.App.Components;
 
   function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const bankAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type === 'banka'), [accounts]);
     const [search, setSearch] = useState('');
     const [sellModalOpen, setSellModalOpen] = useState(false);
+    const [sellScanErr, setSellScanErr] = useState('');
     const [sellForm, setSellForm] = useState({
       accessoryId: '',
       customerId: '',
@@ -305,20 +306,29 @@
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <div className="relative flex-1">
-              <span className="absolute left-3 top-2.5 text-slate-400">
-                {searchLoading ? <Spinner className="w-4 h-4 text-brand-600" /> : <Icon name="search" className="w-4 h-4" />}
-              </span>
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cihaz modeli, aksesuar adı, kategori veya barkod ara..."
-                className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            <div className="flex items-center gap-2 flex-1">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-2.5 text-slate-400">
+                  {searchLoading ? <Spinner className="w-4 h-4 text-brand-600" /> : <Icon name="search" className="w-4 h-4" />}
+                </span>
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cihaz modeli, aksesuar adı, kategori veya barkod ara..."
+                  className="w-full pl-9 pr-20 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+                />
+                {searchLoading && (
+                  <span className="absolute right-3 top-2.5 text-[11px] font-semibold text-brand-600">Aranıyor...</span>
+                )}
+              </div>
+              <ScanButton
+                title="Barkod Okutarak Aksesuar Ara"
+                onClick={async () => {
+                  const code = await window.App.scanBarcode?.({ title: 'Aksesuar Barkodu Okut' });
+                  if (code) setSearch(code);
+                }}
               />
-              {searchLoading && (
-                <span className="absolute right-3 top-2.5 text-[11px] font-semibold text-brand-600">Aranıyor...</span>
-              )}
             </div>
             <select
               value={categoryFilter}
@@ -597,12 +607,22 @@
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Barkod</label>
-                <input
-                  value={form.barcode}
-                  onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                  placeholder="Boş bırakılırsa otomatik"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    value={form.barcode}
+                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                    placeholder="Boş bırakılırsa otomatik"
+                    className="flex-1 min-w-0 px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl"
+                  />
+                  <ScanButton
+                    compact
+                    title="Aksesuar Barkodunu Okut"
+                    onClick={async () => {
+                      const code = await window.App.scanBarcode?.({ title: 'Aksesuar Barkodu Okut' });
+                      if (code) setForm((prev) => ({ ...prev, barcode: code }));
+                    }}
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -639,6 +659,29 @@
           subtitle="Stoktan otomatik düşer, seçilen kasa/banka kartına ve raporlara işlenir"
         >
           <form onSubmit={handleSellSubmit} className="space-y-4">
+            <div className="flex items-center justify-between gap-2 bg-brand-50/70 border border-brand-200 rounded-xl px-3 py-2">
+              <span className="text-xs font-semibold text-brand-900">Hızlı seçim için ürün barkodunu okutabilirsiniz:</span>
+              <ScanButton
+                title="Barkod Okutarak Aksesuar Seç"
+                onClick={async () => {
+                  setSellScanErr('');
+                  const code = await window.App.scanBarcode?.({ title: 'Satılacak Aksesuar Barkodunu Okut' });
+                  if (!code) return;
+                  const clean = code.trim().toLowerCase();
+                  const found = accessories.find((a) => String(a.barcode || '').trim().toLowerCase() === clean);
+                  if (found) {
+                    setSellForm((prev) => ({ ...prev, accessoryId: found.id, unitSaleTL: found.salePrice || 0, qty: 1 }));
+                  } else {
+                    setSellScanErr(`"${code}" barkoduna ait kayıtlı aksesuar bulunamadı.`);
+                  }
+                }}
+              />
+            </div>
+            {sellScanErr && (
+              <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-2 rounded-xl">
+                ⚠ {sellScanErr}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Aksesuar *</label>
