@@ -30,7 +30,7 @@ class AuthController extends Controller
         self::ensureDefaultAdmin();
 
         if (Auth::check()) {
-            return redirect('/');
+            return redirect('/panel');
         }
 
         return view('auth.login');
@@ -75,7 +75,7 @@ class AuthController extends Controller
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 
-        return redirect()->intended('/');
+        return redirect()->intended('/panel');
     }
 
     public function logout(Request $request): RedirectResponse

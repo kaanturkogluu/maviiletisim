@@ -4,12 +4,17 @@ use App\Http\Controllers\AuthController;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
+// Herkese açık kurumsal vitrin anasayfası
+Route::get('/', function () {
+    return view('home');
+})->name('home');
+
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware('auth')->group(function () {
-    Route::get('/', function () {
+    Route::get('/panel', function () {
         $path = base_path('frontend/index.html');
         abort_unless(File::exists($path), 404);
 
@@ -26,7 +31,7 @@ Route::middleware('auth')->group(function () {
             'Content-Type' => 'text/html; charset=UTF-8',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
-    });
+    })->name('panel');
 
     Route::get('/dist/{path}', function (string $path) {
         $baseDir = realpath(base_path('frontend/dist'));
