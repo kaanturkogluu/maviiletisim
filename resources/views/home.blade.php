@@ -3,8 +3,103 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mavi İletişim — Telefon Alım Satım, Teknik Servis &amp; Aksesuar | Dörtyol / Hatay</title>
-  <meta name="description" content="Mavi İletişim Dörtyol / Hatay — Sıfır ve ikinci el iPhone &amp; Android telefon alım satım, takas, profesyonel telefon tamiri, tablet ve aksesuar." />
+  <title>Mavi İletişim | Hatay Dörtyol Telefon Alım Satım, Tamir &amp; Teknik Servis</title>
+  <meta name="description" content="Hatay Dörtyol telefoncu Mavi İletişim: Sıfır ve ikinci el iPhone &amp; Android telefon alım satım, nakit takas, aynı gün ekran-batarya-anakart tamiri, tablet ve aksesuar. Çaylı Cd. No: 72/A Dörtyol." />
+  <meta name="keywords" content="Dörtyol telefoncu, Hatay Dörtyol telefon alım satım, Dörtyol telefon tamiri, Dörtyol teknik servis, Dörtyol ikinci el telefon, Dörtyol iPhone tamiri, Dörtyol ekran değişimi, Dörtyol batarya değişimi, Mavi İletişim Dörtyol, Payas telefon tamiri, Erzin telefoncu" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://maviiletisim.com/" />
+  <meta name="geo.region" content="TR-31" />
+  <meta name="geo.placename" content="Dörtyol, Hatay" />
+  <meta name="geo.position" content="36.836912;36.223091" />
+  <meta name="ICBM" content="36.836912, 36.223091" />
+
+  <!-- Open Graph / WhatsApp & Sosyal Medya Paylaşım -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="tr_TR" />
+  <meta property="og:site_name" content="Mavi İletişim" />
+  <meta property="og:title" content="Mavi İletişim — Hatay Dörtyol Telefon Alım Satım &amp; Teknik Servis" />
+  <meta property="og:description" content="Hatay Dörtyol'da sıfır ve ikinci el telefon alım satım, değerinde takas, aynı gün ekran/batarya/anakart tamiri ve aksesuar. Sanayi, Çaylı Cd. No: 72/A." />
+  <meta property="og:url" content="https://maviiletisim.com/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Mavi İletişim — Hatay Dörtyol Telefon Alım Satım &amp; Tamir" />
+  <meta name="twitter:description" content="Dörtyol / Hatay sıfır &amp; ikinci el iPhone, Android alım satım, takas ve profesyonel telefon tamiri." />
+
+  <!-- Google LocalBusiness & FAQ Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": ["MobilePhoneStore", "LocalBusiness"],
+        "@id": "https://maviiletisim.com/#business",
+        "name": "Mavi İletişim",
+        "url": "https://maviiletisim.com/",
+        "description": "Hatay Dörtyol'da sıfır ve ikinci el telefon alım satım, takas, iPhone ve Android ekran-batarya-anakart tamiri, tablet ve aksesuar hizmetleri.",
+        "telephone": ["+905325151904", "+905309308238"],
+        "priceRange": "₺₺",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Sanayi, Çaylı Cd. No: 72/A",
+          "addressLocality": "Dörtyol",
+          "addressRegion": "Hatay",
+          "postalCode": "31600",
+          "addressCountry": "TR"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 36.836912,
+          "longitude": 36.223091
+        },
+        "areaServed": [
+          { "@type": "City", "name": "Dörtyol" },
+          { "@type": "City", "name": "Payas" },
+          { "@type": "City", "name": "Erzin" },
+          { "@type": "City", "name": "İskenderun" },
+          { "@type": "AdministrativeArea", "name": "Hatay" }
+        ],
+        "hasOfferCatalog": {
+          "@type": "OfferCatalog",
+          "name": "Mavi İletişim Hizmetleri",
+          "itemListElement": [
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Hatay Dörtyol Sıfır ve İkinci El Telefon Alım Satım" } },
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Dörtyol iPhone ve Android Telefon Tamiri (Ekran, Batarya, Anakart, Şarj Soketi)" } },
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "İkinci El Telefon Takas ve Nakit Alım" } },
+            { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Tablet Alım Satım ve Orijinal Aksesuar" } }
+          ]
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Hatay Dörtyol'da ikinci el telefonumu nakit satabilir veya takas yapabilir miyim?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Evet. Mavi İletişim Dörtyol mağazamızda iPhone ve Android ikinci el telefonlarınızı yerinde ekspertiz ile değerinde nakit satın alıyor veya sıfır/ikinci el yeni modelle takas imkanı sunuyoruz."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Dörtyol'da ekran ve batarya değişimi ne kadar sürer?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "iPhone, Samsung ve Xiaomi ekran değişimi, batarya değişimi ve şarj soketi tamiri gibi işlemlerin büyük çoğunluğu Mavi İletişim teknik servisimizde aynı gün içinde teslim edilir."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Mavi İletişim Dörtyol mağazası nerede ve iletişim numaraları nedir?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Mağazamız Sanayi, Çaylı Cd. No: 72/A, 31600 Dörtyol/Hatay adresindedir. Bize 0532 515 19 04 ve 0530 930 82 38 numaralarından telefon veya WhatsApp ile ulaşabilirsiniz."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230f2557'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M16 44V20h6l10 14 10-14h6v24h-6V30l-10 13-10-13v14h-6z' fill='%23ffffff'/%3E%3Ccircle cx='49' cy='15' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -83,7 +178,7 @@
         </div>
 
         <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-          Telefon Alım &amp; Satım,<br />
+          Hatay Dörtyol Telefon Alım &amp; Satım,<br />
           <span class="text-sky-300">Profesyonel Tamir</span> ve Aksesuar
         </h1>
 
@@ -219,6 +314,36 @@
           <h3 class="font-bold text-slate-900 text-sm">Esnek Ödeme &amp; Takas</h3>
           <p class="text-xs text-slate-500 mt-1">Nakit, kredi kartı veya eski cihazınızla takas seçenekleriyle bütçenize uygun alışveriş imkanı.</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SIKÇA SORULAN SORULAR (YEREL SEO) -->
+  <section id="sss" class="bg-white border-t border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14 space-y-6">
+      <div class="text-center max-w-2xl mx-auto space-y-1.5">
+        <span class="text-xs font-extrabold uppercase tracking-wider text-brand-600">Sıkça Sorulan Sorular</span>
+        <h2 class="text-2xl font-extrabold text-slate-900">Hatay Dörtyol Telefon Alım Satım &amp; Tamir Rehberi</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <article class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-2">
+          <h3 class="text-sm font-bold text-slate-900">İkinci el telefonumu Dörtyol'da nakit satabilir miyim?</h3>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Evet. iPhone, Samsung ve Xiaomi cihazlarınızı <strong>Sanayi, Çaylı Cd. No: 72/A</strong> mağazamızda anında kontrol edip değerinde nakit satın alıyor veya üst modelle takas yapıyoruz.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-2">
+          <h3 class="text-sm font-bold text-slate-900">Ekran, batarya ve şarj soketi tamiri aynı gün biter mi?</h3>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Dörtyol teknik servisimizde ekran değişimi, pil değişimi, şarj soketi ve hoparlör tamirlerinin çoğu aynı gün içinde test edilerek teslim edilir. Anakart ve sıvı teması onarımları da uzman ekibimizce yapılır.
+          </p>
+        </article>
+        <article class="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-2">
+          <h3 class="text-sm font-bold text-slate-900">Hangi bölgelere hizmet veriyorsunuz?</h3>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Başta <strong>Hatay Dörtyol</strong> olmak üzere <strong>Payas, Erzin ve İskenderun</strong>'dan gelen tüm müşterilerimize telefon alım-satım, tamir, tablet ve orijinal aksesuar hizmeti sunuyoruz.
+          </p>
+        </article>
       </div>
     </div>
   </section>

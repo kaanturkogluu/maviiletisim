@@ -1,2 +1,10 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /panel
+Disallow: /login
+Disallow: /logout
+Disallow: /api/
+Disallow: /dist/
+Disallow: /js/
+
+Sitemap: https://maviiletisim.com/sitemap.xml
