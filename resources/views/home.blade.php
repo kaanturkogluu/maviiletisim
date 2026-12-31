@@ -25,6 +25,7 @@
   <meta name="twitter:description" content="Dörtyol / Hatay sıfır &amp; ikinci el iPhone, Android alım satım, takas ve profesyonel telefon tamiri." />
 
   <!-- Google LocalBusiness & FAQ Structured Data (JSON-LD) -->
+  @verbatim
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -100,6 +101,7 @@
     ]
   }
   </script>
+  @endverbatim
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230f2557'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M16 44V20h6l10 14 10-14h6v24h-6V30l-10 13-10-13v14h-6z' fill='%23ffffff'/%3E%3Ccircle cx='49' cy='15' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
