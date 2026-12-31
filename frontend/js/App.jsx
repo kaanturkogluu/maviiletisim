@@ -421,6 +421,49 @@
       showToast(`${updatedFields.brand} ${updatedFields.model} güncellendi.`);
     };
 
+    const handleSoftDeleteDevice = (deviceId) => {
+      const target = devices.find((d) => d.id === deviceId && !d.deletedAt);
+      if (!target) return;
+      if (target.status === 'Satıldı') {
+        showToast('Satılmış cihazlar silinemez; önce geri alım yapmalısınız.');
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, deletedAt: nowIso } : d)));
+
+      // Refund purchase amount back to Kasa/Kart if paid from an account (not 'borc' or 'devir')
+      const paySource = target.purchasePaymentAccountId;
+      const costTL = Number(target.purchasePriceTL) || 0;
+      if (costTL > 0 && paySource && paySource !== 'borc' && paySource !== 'devir') {
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === paySource
+              ? {
+                  ...a,
+                  balance: Math.round((Number(a.balance || 0) + costTL) * 100) / 100,
+                  monthOut: Math.max(0, Math.round((Number(a.monthOut || 0) - costTL) * 100) / 100),
+                }
+              : a
+          )
+        );
+      }
+
+      const accLabel = paySource === 'devir'
+        ? 'Mevcut Stok / Devir'
+        : paySource === 'borc'
+        ? 'Müşteri Borcu iptal edildi'
+        : `${accounts.find((a) => a.id === paySource)?.name || 'Kasa'} hesabına +${formatTRY(costTL)} iade edildi`;
+
+      addLog(
+        target.category === 'tablet' ? 'Tabletler' : 'Telefonlar',
+        'Cihaz Silindi (Soft Delete)',
+        `${target.brand} ${target.model} (#${target.stockCode}) yönetici şifresiyle silindi (Soft Delete). ${accLabel}.`,
+        { type: 'return' }
+      );
+      showToast(`${target.brand} ${target.model} (#${target.stockCode}) silindi (Soft Delete).`);
+    };
+
     const handlePayCustomerDebt = ({ customerId, accountId, amountTL, note }) => {
       const amt = Number(amountTL) || 0;
       if (!customerId || !accountId || amt <= 0) return;
@@ -1439,10 +1482,11 @@
     };
 
     const activeAccounts = accounts.filter((a) => !a.deletedAt);
+    const activeDevices = devices.filter((d) => !d.deletedAt);
 
     const counts = {
-      phones: devices.filter((d) => d.category === 'telefon' && d.status === 'Stokta').length,
-      tablets: devices.filter((d) => d.category === 'tablet' && d.status === 'Stokta').length,
+      phones: activeDevices.filter((d) => d.category === 'telefon' && d.status === 'Stokta').length,
+      tablets: activeDevices.filter((d) => d.category === 'tablet' && d.status === 'Stokta').length,
       accessories: accessories.length,
       sales: sales.length + accessorySales.filter((a) => !a.isGift).length,
       returns: returns.length,
@@ -1535,7 +1579,7 @@
         <>
         {activePage === 'dashboard' && (
           <Dashboard
-            devices={devices}
+            devices={activeDevices}
             accessories={accessories}
             accessorySales={accessorySales}
             sales={sales}
@@ -1549,8 +1593,8 @@
         {activePage === 'phones' && (
           <DevicesPage
             category="telefon"
-            devices={devices.filter((d) => d.category === 'telefon')}
-            allDevices={devices}
+            devices={activeDevices.filter((d) => d.category === 'telefon')}
+            allDevices={activeDevices}
             customers={customers}
             sales={sales}
             returns={returns}
@@ -1559,6 +1603,8 @@
             initialFilter={pageFilter}
             onAddDevice={handleAddDevice}
             onEditDevice={handleEditDevice}
+            onDeleteDevice={handleSoftDeleteDevice}
+            securityPin={securityPin}
             onQuickAddCustomer={handleAddCustomer}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             openAddTrigger={quickDeviceTrigger}
@@ -1569,8 +1615,8 @@
         {activePage === 'tablets' && (
           <DevicesPage
             category="tablet"
-            devices={devices.filter((d) => d.category === 'tablet')}
-            allDevices={devices}
+            devices={activeDevices.filter((d) => d.category === 'tablet')}
+            allDevices={activeDevices}
             customers={customers}
             sales={sales}
             returns={returns}
@@ -1579,6 +1625,8 @@
             initialFilter={pageFilter}
             onAddDevice={handleAddDevice}
             onEditDevice={handleEditDevice}
+            onDeleteDevice={handleSoftDeleteDevice}
+            securityPin={securityPin}
             onQuickAddCustomer={handleAddCustomer}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             openAddTrigger={0}
@@ -1605,7 +1653,7 @@
           <SalesPage
             sales={sales}
             accessorySales={accessorySales}
-            devices={devices}
+            devices={activeDevices}
             accessories={accessories}
             returns={returns}
             customers={customers}
@@ -1623,7 +1671,7 @@
         {activePage === 'returns' && (
           <ReturnsPage
             returns={returns}
-            devices={devices}
+            devices={activeDevices}
             sales={sales}
             customers={customers}
             accounts={accounts}
@@ -1635,7 +1683,7 @@
         {activePage === 'customers' && (
           <CustomersPage
             customers={customers}
-            devices={devices}
+            devices={activeDevices}
             sales={sales}
             returns={returns}
             debtPayments={debtPayments}
@@ -1656,7 +1704,7 @@
             accessorySales={accessorySales}
             debtPayments={debtPayments}
             catalog={catalog}
-            devices={devices}
+            devices={activeDevices}
             sales={sales}
             initialFilter={pageFilter}
             onAddCustomer={handleAddCustomer}

@@ -424,9 +424,10 @@ class PanelApiController extends Controller
                     'notes' => json_encode($d['notes'] ?? [], JSON_UNESCAPED_UNICODE),
                     'note' => (string) ($d['note'] ?? ''),
                     'purchase_history' => json_encode($d['purchaseHistory'] ?? [], JSON_UNESCAPED_UNICODE),
+                    'deleted_at' => !empty($d['deletedAt']) ? date('Y-m-d H:i:s', strtotime((string) $d['deletedAt'])) : null,
                     'created_at' => $now,
                     'updated_at' => $now,
-                ], ['category', 'platform', 'brand', 'model', 'ram', 'storage', 'color', 'imei', 'imei2', 'serial_no', 'stock_code', 'condition', 'region', 'invoice_type', 'battery_health', 'warranty_end', 'status', 'purchased_from_id', 'purchase_payment_account_id', 'purchase_currency', 'purchase_qty', 'purchase_rate', 'purchase_price_tl', 'sale_price_tl', 'purchase_date', 'notes', 'note', 'purchase_history', 'updated_at']);
+                ], ['category', 'platform', 'brand', 'model', 'ram', 'storage', 'color', 'imei', 'imei2', 'serial_no', 'stock_code', 'condition', 'region', 'invoice_type', 'battery_health', 'warranty_end', 'status', 'purchased_from_id', 'purchase_payment_account_id', 'purchase_currency', 'purchase_qty', 'purchase_rate', 'purchase_price_tl', 'sale_price_tl', 'purchase_date', 'notes', 'note', 'purchase_history', 'deleted_at', 'updated_at']);
             }
 
             if (isset($payload['accessories']) && is_array($payload['accessories'])) {
@@ -626,7 +627,7 @@ class PanelApiController extends Controller
     private function syncTable(string $table, array $items, callable $mapper, array $updateCols): void
     {
         $rows = [];
-        $preserveExplicitDeletedAt = ($table === 'accounts');
+        $preserveExplicitDeletedAt = in_array($table, ['accounts', 'devices'], true);
 
         foreach ($items as $item) {
             $mapped = $mapper($item);

@@ -33,7 +33,7 @@
     return `${d}.${m}.${y} ${timePart || '00:00'}`;
   }
 
-  function DevicesPage({ category, devices, allDevices, customers, sales = [], returns = [], accounts = [], catalog, initialFilter, onAddDevice, onEditDevice, onQuickAddCustomer, onGoToDataCenter, openAddTrigger, onConsumeTrigger }) {
+  function DevicesPage({ category, devices, allDevices, customers, sales = [], returns = [], accounts = [], catalog, initialFilter, onAddDevice, onEditDevice, onDeleteDevice, securityPin = '1234', onQuickAddCustomer, onGoToDataCenter, openAddTrigger, onConsumeTrigger }) {
     const isPhone = category === 'telefon';
     const title = isPhone ? 'Telefonlar' : 'Tabletler';
 
@@ -58,6 +58,68 @@
     const [detailDevice, setDetailDevice] = useState(null);
     const [addOpen, setAddOpen] = useState(false);
     const [editingDeviceId, setEditingDeviceId] = useState(null);
+    const [deletePinDevice, setDeletePinDevice] = useState(null);
+    const [deletePinInput, setDeletePinInput] = useState('');
+    const [deletePinError, setDeletePinError] = useState('');
+
+    const requestDeleteDevice = async (e, dev) => {
+      e.stopPropagation();
+      if (!onDeleteDevice) return;
+      if (dev.status === 'Satıldı') {
+        if (window.App.confirm) {
+          await window.App.confirm({
+            title: 'Satılmış Cihaz Silinemez',
+            message: `#${dev.stockCode} (${dev.brand} ${dev.model}) şu an "Satıldı" durumunda olduğu için silinemez. Önce Cihaz Geri Al işlemi yapmalısınız.`,
+            confirmText: 'Anladım',
+            cancelText: 'Kapat',
+            tone: 'rose',
+          });
+        }
+        return;
+      }
+
+      const paySrc = dev.purchasePaymentAccountId;
+      const refundNote = paySrc === 'devir'
+        ? 'Mevcut Stok / Devir — kasa/kart bakiyesi etkilenmez.'
+        : paySrc === 'borc'
+        ? 'Veresiye alış — müşteriye yazılan borç otomatik düşer.'
+        : `${accounts.find((a) => a.id === paySrc)?.name || 'Kasa'} hesabına +${formatTRY(dev.purchasePriceTL)} geri iade edilir.`;
+
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Cihaz Silme Onayı (Soft Delete)',
+          message: 'Bu cihaz stoktan pasife alınacaktır (Soft Delete). Devam ettiğinizde yönetici güvenlik şifresi istenecektir.',
+          confirmText: 'Devam Et (Şifre Gir)',
+          tone: 'rose',
+          details: [
+            { label: 'Cihaz', value: `${dev.brand} ${dev.model} (#${dev.stockCode})` },
+            { label: 'IMEI / Seri', value: dev.imei || dev.serialNo || '-' },
+            { label: 'Alış Tutarı', value: formatTRY(dev.purchasePriceTL) },
+            { label: 'Finans Etkisi', value: refundNote },
+          ],
+        });
+        if (!ok) return;
+      }
+
+      setDeletePinInput('');
+      setDeletePinError('');
+      setDeletePinDevice(dev);
+    };
+
+    const handleDeletePinConfirm = (e) => {
+      e.preventDefault();
+      if (deletePinInput.trim() !== String(securityPin)) {
+        setDeletePinError('Hatalı yönetici güvenlik şifresi! Lütfen tekrar deneyin.');
+        return;
+      }
+      const target = deletePinDevice;
+      setDeletePinDevice(null);
+      setDeletePinInput('');
+      setDeletePinError('');
+      if (target && onDeleteDevice) {
+        onDeleteDevice(target.id);
+      }
+    };
     const [quickCustOpen, setQuickCustOpen] = useState(false);
     const [quickCustName, setQuickCustName] = useState('');
     const [quickCustTc, setQuickCustTc] = useState('');
@@ -219,6 +281,14 @@
     const availableColors = catalog?.colors || [];
     const availableRams = catalog?.rams || [];
     const availableStorages = catalog?.storages || [];
+
+    // Ensure current edited device's value is always present in Select2 options (even if not in Veri Merkezi)
+    const ensureOpt = (opts, currentVal) => {
+      if (!currentVal || currentVal === '-' || currentVal === 'Özel Model...' || currentVal === 'Özel Renk...') return opts;
+      if (opts.some((o) => o.value === currentVal)) return opts;
+      return [{ value: currentVal, label: currentVal }, ...opts];
+    };
+    const editSyncKey = `${editingDeviceId || 'new'}-${addOpen ? 'open' : 'closed'}-${form.platform}-${form.brand}`;
 
     const filtered = useMemo(() => {
       return devices.filter((d) => {
@@ -609,7 +679,7 @@
                       <td className="px-4 py-3 text-right font-bold text-brand-700">
                         {formatTRY(d.salePriceTL)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); openEditModal(d); }}
@@ -618,6 +688,16 @@
                         >
                           <Icon name="edit" className="w-3.5 h-3.5" />
                         </button>
+                        {onDeleteDevice && d.status !== 'Satıldı' && (
+                          <button
+                            type="button"
+                            onClick={(e) => requestDeleteDevice(e, d)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50"
+                            title="Cihazı Sil (Şifre Korumalı)"
+                          >
+                            <Icon name="x" className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -952,6 +1032,7 @@
                   <Select2
                     required={form.purchasePaymentAccountId !== 'devir'}
                     value={form.purchasedFromId}
+                    syncKey={`cust-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, purchasedFromId: val })}
                     options={customers.map((c) => ({ value: c.id, label: `${c.name} (${c.type})`, searchKey: `${c.name} ${c.phone} ${c.type}` }))}
                     placeholder={form.purchasePaymentAccountId === 'devir' ? 'Opsiyonel — boş bırakılabilir...' : 'Müşteri seçiniz...'}
@@ -1136,8 +1217,9 @@
                   <Select2
                     required
                     value={form.brand}
+                    syncKey={`brand-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, brand: val, model: '', customModel: '' })}
-                    options={availableBrands.map((b) => ({ value: b.name, label: b.name }))}
+                    options={ensureOpt(availableBrands.map((b) => ({ value: b.name, label: b.name })), form.brand)}
                     placeholder="Seçiniz"
                     searchPlaceholder="Marka ara..."
                   />
@@ -1151,9 +1233,10 @@
                   <Select2
                     required
                     value={form.model}
+                    syncKey={`model-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, model: val })}
                     options={[
-                      ...availableModels.map((m) => ({ value: m.name, label: m.name })),
+                      ...ensureOpt(availableModels.map((m) => ({ value: m.name, label: m.name })), form.model),
                       { value: 'Özel Model...', label: 'Özel Model...' },
                     ]}
                     placeholder={form.brand ? 'Seçiniz' : 'Önce marka seçin'}
@@ -1166,9 +1249,10 @@
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Renk</label>
                   <Select2
                     value={form.color}
+                    syncKey={`color-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, color: val })}
                     options={[
-                      ...availableColors.map((c) => ({ value: c, label: c })),
+                      ...ensureOpt(availableColors.map((c) => ({ value: c, label: c })), form.color),
                       { value: 'Özel Renk...', label: 'Özel Renk...' },
                     ]}
                     placeholder="Seçiniz"
@@ -1181,8 +1265,9 @@
                   <label className="block text-xs font-semibold text-slate-700 mb-1">RAM</label>
                   <Select2
                     value={form.ram}
+                    syncKey={`ram-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, ram: val })}
-                    options={availableRams.map((r) => ({ value: r, label: r }))}
+                    options={ensureOpt(availableRams.map((r) => ({ value: r, label: r })), form.ram)}
                     placeholder="Seçiniz"
                     searchPlaceholder="RAM ara..."
                   />
@@ -1193,8 +1278,9 @@
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Depolama</label>
                   <Select2
                     value={form.storage}
+                    syncKey={`storage-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, storage: val })}
-                    options={availableStorages.map((s) => ({ value: s, label: s }))}
+                    options={ensureOpt(availableStorages.map((s) => ({ value: s, label: s })), form.storage)}
                     placeholder="Seçiniz"
                     searchPlaceholder="Depolama ara..."
                   />
@@ -1534,6 +1620,53 @@
                   {editingDeviceId ? 'Değişiklikleri Kaydet' : (isPhone ? 'Telefonu Kaydet' : 'Tableti Kaydet')}
                 </button>
               </div>
+            </div>
+          </form>
+        </Modal>
+
+        {/* YÖNETİCİ GÜVENLİK ŞİFRESİ (PIN) İLE CİHAZ SİLME MODALI */}
+        <Modal
+          open={!!deletePinDevice}
+          onClose={() => { setDeletePinDevice(null); setDeletePinInput(''); setDeletePinError(''); }}
+          title="Yönetici Şifresi Doğrulama — Cihaz Sil"
+          subtitle={deletePinDevice ? `${deletePinDevice.brand} ${deletePinDevice.model} (#${deletePinDevice.stockCode})` : ''}
+          size="md"
+        >
+          <form onSubmit={handleDeletePinConfirm} className="space-y-4">
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900">
+              Bu cihaz <strong>Soft Delete</strong> ile pasife alınacak ve alış ödemesi ilgili kasa/kart veya cari borçtan geri dengelenecektir. Devam etmek için işlem güvenlik şifresini (PIN) girin.
+            </div>
+            {deletePinError && (
+              <div className="bg-rose-100 border border-rose-300 text-rose-800 text-xs font-bold px-3 py-2 rounded-xl">
+                ⚠ {deletePinError}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Yönetici Güvenlik Şifresi (PIN) *</label>
+              <input
+                type="password"
+                autoFocus
+                required
+                value={deletePinInput}
+                onChange={(e) => { setDeletePinInput(e.target.value); setDeletePinError(''); }}
+                placeholder="Ayarlar'daki işlem şifresini girin..."
+                className="w-full px-3 py-2.5 text-sm font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => { setDeletePinDevice(null); setDeletePinInput(''); setDeletePinError(''); }}
+                className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 text-slate-600"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 text-xs font-bold rounded-xl bg-rose-600 text-white hover:bg-rose-700"
+              >
+                Şifreyi Doğrula &amp; Sil
+              </button>
             </div>
           </form>
         </Modal>

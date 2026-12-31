@@ -299,6 +299,7 @@
                   <th className="px-4 py-3 font-semibold text-center">Bizden Aldığı</th>
                   <th className="px-4 py-3 font-semibold text-right">Satış (Gelir)</th>
                   <th className="px-4 py-3 font-semibold text-right">Alış (Gider)</th>
+                  <th className="px-4 py-3 font-semibold text-right">Müşteriye Borcumuz</th>
                   <th className="px-4 py-3 font-semibold text-right">İşlem</th>
                 </tr>
               </thead>
@@ -314,11 +315,6 @@
                       <div className="font-bold text-slate-900">{c.name}</div>
                       {c.tcNo && (
                         <div className="text-[11px] font-mono text-slate-500">T.C.: {c.tcNo}</div>
-                      )}
-                      {c.debtToCustomerTL > 0 && (
-                        <div className="inline-flex mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          Müşteriye Borcumuz: {formatTRY(c.debtToCustomerTL)}
-                        </div>
                       )}
                       {c.note && <div className="text-[11px] text-slate-500 mt-0.5">{c.note}</div>}
                     </td>
@@ -338,6 +334,15 @@
                     </td>
                     <td className="px-4 py-3 text-right font-bold text-emerald-700">{formatTRY(c.totalBoughtTL)}</td>
                     <td className="px-4 py-3 text-right font-bold text-rose-700">{formatTRY(c.totalSoldToUsTL)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      {c.debtToCustomerTL > 0 ? (
+                        <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                          {formatTRY(c.debtToCustomerTL)}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-medium text-slate-400">0 ₺</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                       {c.debtToCustomerTL > 0 && onPayCustomerDebt && (
                         <button
@@ -368,7 +373,7 @@
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan="8" className="px-4 py-10 text-center text-sm text-slate-400">
+                    <td colSpan="9" className="px-4 py-10 text-center text-sm text-slate-400">
                       Arama kriterine uygun müşteri bulunamadı.
                     </td>
                   </tr>
