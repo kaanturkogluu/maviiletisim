@@ -64,9 +64,9 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11.04 11.04 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z"/></svg>
           <span>0532 515 19 04</span>
         </a>
-        <a href="{{ url('/panel') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 shadow-sm transition">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-          <span>Yönetim Paneli</span>
+        <a href="tel:+905309308238" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-900 shadow-sm transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.95.68l1.5 4.49a1 1 0 01-.5 1.21l-2.26 1.13a11.04 11.04 0 005.52 5.52l1.13-2.26a1 1 0 011.21-.5l4.49 1.5a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.72 21 3 14.28 3 6V5z"/></svg>
+          <span>0530 930 82 38</span>
         </a>
       </div>
     </div>
@@ -305,9 +305,8 @@
         <span>• Sanayi, Çaylı Cd. No: 72/A, Dörtyol / Hatay</span>
       </div>
       <div class="flex items-center gap-4">
-        <a href="tel:+905325151904" class="hover:text-white">0532 515 19 04</a>
-        <a href="tel:+905309308238" class="hover:text-white">0530 930 82 38</a>
-        <a href="{{ url('/panel') }}" class="text-sky-300 font-semibold hover:underline">Yönetim Paneli</a>
+        <a href="tel:+905325151904" class="hover:text-white font-semibold">0532 515 19 04</a>
+        <a href="tel:+905309308238" class="hover:text-white font-semibold">0530 930 82 38</a>
       </div>
     </div>
   </footer>
