@@ -24,6 +24,7 @@
     sales,
     initialFilter,
     onAddCustomer,
+    onAddCustomerDebt,
     onAddAccount,
     onEditAccount,
     onSoftDeleteAccount,
@@ -51,6 +52,8 @@
     const [custForm, setCustForm] = useState({ name: '', tcNo: '', phone: '', type: 'Bireysel', note: '' });
     const [custSaving, setCustSaving] = useState(false);
     const [custError, setCustError] = useState('');
+    const [addDebtTarget, setAddDebtTarget] = useState(null);
+    const [addDebtForm, setAddDebtForm] = useState({ customerId: '', amountTL: '', note: '' });
 
     const bankOptions = catalog?.banks || [
       'Ziraat Bankası', 'Garanti BBVA', 'Türkiye İş Bankası', 'Yapı Kredi', 'Akbank', 'QNB Finansbank', 'Halkbank', 'VakıfBank',
@@ -200,6 +203,7 @@
         salesMap.set(s.customerId, cur);
       }
       const devMap = new Map();
+      const debtMap = new Map();
       for (let i = 0; i < devices.length; i++) {
         const d = devices[i];
         if (!d.purchasedFromId) continue;
@@ -207,9 +211,26 @@
         cur.count += 1;
         cur.total += Number(d.purchasePriceTL) || 0;
         devMap.set(d.purchasedFromId, cur);
+        if (d.purchasePaymentAccountId === 'borc') {
+          debtMap.set(d.purchasedFromId, (debtMap.get(d.purchasedFromId) || 0) + (Number(d.purchasePriceTL) || 0));
+        }
       }
-      return { salesMap, devMap };
-    }, [sales, devices]);
+      for (let i = 0; i < (returns || []).length; i++) {
+        const r = returns[i];
+        if (!r.customerId) continue;
+        if (r.settlement && Number(r.settlement.cariDebtTL) > 0) {
+          debtMap.set(r.customerId, (debtMap.get(r.customerId) || 0) + Number(r.settlement.cariDebtTL));
+        } else if (r.returnMethod === 'Cariye Alacak Kaydı') {
+          debtMap.set(r.customerId, (debtMap.get(r.customerId) || 0) + (Number(r.amountTL) || 0));
+        }
+      }
+      for (let i = 0; i < (debtPayments || []).length; i++) {
+        const dp = debtPayments[i];
+        if (!dp.customerId) continue;
+        debtMap.set(dp.customerId, (debtMap.get(dp.customerId) || 0) - (Number(dp.amountTL) || 0));
+      }
+      return { salesMap, devMap, debtMap };
+    }, [sales, devices, returns, debtPayments]);
 
     const getAccountName = (id) => {
       const found = accountMap.get(id);
@@ -786,9 +807,23 @@
             ))}
           </div>
           {tab === 'customers' && (
-            <button onClick={() => setCustModal(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-brand-600 text-white hover:bg-brand-700">
-              <Icon name="plus" className="w-4 h-4" /> Yeni Müşteri
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onAddCustomerDebt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddDebtTarget({ id: '', name: '' });
+                    setAddDebtForm({ customerId: customers[0]?.id || '', amountTL: '', note: '' });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700"
+                >
+                  <Icon name="plus" className="w-4 h-4" /> Cariye Borç Ekle
+                </button>
+              )}
+              <button onClick={() => setCustModal(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-brand-600 text-white hover:bg-brand-700">
+                <Icon name="plus" className="w-4 h-4" /> Yeni Müşteri
+              </button>
+            </div>
           )}
           {tab === 'cards' && (
             <div className="flex items-center gap-2">
@@ -844,13 +879,15 @@
                     <th className="px-4 py-3 font-semibold">Tip</th>
                     <th className="px-4 py-3 font-semibold text-center">Alınan / Satılan Cihaz</th>
                     <th className="px-4 py-3 font-semibold text-right">Gelir / Gider</th>
-                    <th className="px-4 py-3 font-semibold text-right">Geçmiş</th>
+                    <th className="px-4 py-3 font-semibold text-right">Müşteriye Borcumuz</th>
+                    <th className="px-4 py-3 font-semibold text-right">İşlem</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredCustomers.slice((custPage - 1) * custPageSize, custPage * custPageSize).map((c) => {
                     const bStat = cariCustStats.salesMap.get(c.id) || { count: 0, total: 0 };
                     const sStat = cariCustStats.devMap.get(c.id) || { count: 0, total: 0 };
+                    const debtTL = Math.max(0, cariCustStats.debtMap.get(c.id) || 0);
                     const boughtList = { length: bStat.count };
                     const soldList = { length: sStat.count };
                     const incomeTL = bStat.total;
@@ -879,7 +916,29 @@
                           <div className="text-emerald-700">+{formatTRY(incomeTL)}</div>
                           <div className="text-rose-600">-{formatTRY(expenseTL)}</div>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {debtTL > 0 ? (
+                            <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300">
+                              {formatTRY(debtTL)}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">0 ₺</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                          {onAddCustomerDebt && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAddDebtTarget(c);
+                                setAddDebtForm({ customerId: c.id, amountTL: '', note: '' });
+                              }}
+                              className="px-2 py-1 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                            >
+                              + Borç
+                            </button>
+                          )}
                           <button
                             onClick={(e) => { e.stopPropagation(); setSelectedCustomer(c); }}
                             className="text-xs font-semibold text-brand-600 hover:underline"
@@ -2040,6 +2099,89 @@
                   }`}
                 >
                   {pinAction.mode === 'delete' ? 'Şifreyi Onayla & Kartı Sil' : pinAction.mode === 'restore' ? 'Onayla & Geri Yükle' : 'Şifreyi Onayla & Düzenle'}
+                </button>
+              </div>
+            </form>
+          )}
+        </Modal>
+
+        {/* CARİYE BORÇ EKLE MODAL */}
+        <Modal
+          open={!!addDebtTarget}
+          onClose={() => setAddDebtTarget(null)}
+          title="Cariye Borç Ekle"
+          subtitle={addDebtTarget?.name ? `${addDebtTarget.name} — Manuel Cari Borç Kaydı` : 'Seçilen müşterinin cari hesabına borç ekleyin'}
+          size="md"
+        >
+          {addDebtTarget && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const targetId = addDebtTarget.id || addDebtForm.customerId;
+                const amt = Number(addDebtForm.amountTL) || 0;
+                if (!targetId || amt <= 0) return;
+                const targetCust = customers.find((x) => x.id === targetId);
+                const ok = await window.App.confirm({
+                  title: 'Cariye Borç Ekleme Onayı',
+                  message: `${targetCust?.name || 'Seçili müşteri'} carisine ${formatTRY(amt)} borç eklenecek. (Kasa/kart bakiyesi etkilenmez.) Onaylıyor musunuz?`,
+                  confirmText: 'Evet, Borç Ekle',
+                  tone: 'amber',
+                });
+                if (!ok) return;
+                if (onAddCustomerDebt) {
+                  onAddCustomerDebt({ customerId: targetId, amountTL: amt, note: addDebtForm.note });
+                }
+                setAddDebtTarget(null);
+              }}
+              className="space-y-3"
+            >
+              {!addDebtTarget.id && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Müşteri / Cari Seçin *</label>
+                  <select
+                    required
+                    value={addDebtForm.customerId}
+                    onChange={(e) => setAddDebtForm({ ...addDebtForm, customerId: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  >
+                    <option value="">Müşteri seçin...</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Eklenecek Borç Tutarı (TL) *</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={addDebtForm.amountTL}
+                  onChange={(e) => setAddDebtForm({ ...addDebtForm, amountTL: e.target.value })}
+                  placeholder="Örn: 5000"
+                  className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Açıklama</label>
+                <input
+                  type="text"
+                  value={addDebtForm.note}
+                  onChange={(e) => setAddDebtForm({ ...addDebtForm, note: e.target.value })}
+                  placeholder="Örn: Eski devir borcu, tamir / parça borcu..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-900">
+                Bu işlem seçilen müşteriye olan borcunuzu artırır; kasa veya banka bakiyesinden para düşmez.
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setAddDebtTarget(null)} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200">
+                  İptal
+                </button>
+                <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700">
+                  Cariye Borç Ekle
                 </button>
               </div>
             </form>

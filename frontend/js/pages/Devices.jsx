@@ -465,7 +465,7 @@
         region: form.region,
         invoiceType: form.invoiceType,
         batteryHealth: form.platform === 'iPhone' ? Number(form.batteryHealth) || null : null,
-        warrantyEnd: form.platform === 'iPhone' ? form.warrantyEnd || null : null,
+        warrantyEnd: form.warrantyEnd || null,
         status: form.stockStatus || 'Stokta',
         purchasedFromId: form.purchasedFromId,
         purchasePaymentAccountId: form.purchasePaymentAccountId,
@@ -601,7 +601,7 @@
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.slice((page - 1) * pageSize, page * pageSize).map((d) => {
-                  const warranty = d.platform === 'iPhone' ? calcRemainingWarranty(d.warrantyEnd) : null;
+                  const warranty = d.warrantyEnd ? calcRemainingWarranty(d.warrantyEnd) : null;
                   return (
                     <tr
                       key={d.id}
@@ -634,32 +634,40 @@
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {d.platform === 'iPhone' ? (
-                          <div className="space-y-1">
+                        <div className="space-y-1">
+                          {d.platform === 'iPhone' && (
                             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${getBatteryBadgeClass(d.batteryHealth)}`}>
                               Pil %{d.batteryHealth || '-'}
                             </span>
-                            {warranty && (
-                              <div className={`text-[11px] font-medium ${
-                                warranty.status === 'active' ? 'text-emerald-700' : warranty.status === 'warning' ? 'text-amber-700' : 'text-slate-400'
-                              }`}>
-                                {warranty.text}
-                                {d.warrantyEnd && <span className="text-slate-400"> ({formatDateTR(d.warrantyEnd)})</span>}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-400">Android Cihaz</span>
-                        )}
+                          )}
+                          {warranty ? (
+                            <div className={`text-[11px] font-medium ${
+                              warranty.status === 'active' ? 'text-emerald-700' : warranty.status === 'warning' ? 'text-amber-700' : 'text-slate-400'
+                            }`}>
+                              {warranty.text}
+                              {d.warrantyEnd && <span className="text-slate-400"> ({formatDateTR(d.warrantyEnd)})</span>}
+                            </div>
+                          ) : (
+                            d.platform !== 'iPhone' && <span className="text-xs text-slate-400">Garanti Yok</span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-1">
                           <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold border ${d.region === 'Yurt İçi' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
                             {d.region || '-'}
                           </span>
-                          <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold border ${d.invoiceType === 'MF' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-brand-50 text-brand-700 border-brand-200'}`}>
-                            {d.invoiceType || '-'}
-                          </span>
+                          {d.invoiceType && (
+                            <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                              d.invoiceType === 'MF'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : d.invoiceType === 'Eski Pasaport Kayıtlı'
+                                ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                : 'bg-brand-50 text-brand-700 border-brand-200'
+                            }`}>
+                              {d.invoiceType === 'Eski Pasaport Kayıtlı' ? 'Eski Pasaport' : d.invoiceType}
+                            </span>
+                          )}
                         </div>
                         <div className="text-xs text-slate-600 mt-1">{getCustomerName(d.purchasedFromId)}</div>
                       </td>
@@ -1311,9 +1319,9 @@
                 </div>
               )}
 
-              {/* iPhone'a ÖZEL KRİTİK ALANLAR (PİL % & GARANTİ BİTİŞ) */}
-              {form.platform === 'iPhone' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-brand-200/70">
+              {/* PİL % (iPhone) & GARANTİ BİTİŞ TARİHİ (iPhone + Android) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/80">
+                {form.platform === 'iPhone' && (
                   <div>
                     <label className="block text-xs font-semibold text-brand-900 mb-1">Pil Durumu (%)</label>
                     <div className="flex items-center gap-2">
@@ -1331,22 +1339,24 @@
                       </span>
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-brand-900 mb-1">Garanti Bitiş Tarihi</label>
-                    <input
-                      type="date"
-                      value={form.warrantyEnd}
-                      onChange={(e) => setForm({ ...form, warrantyEnd: e.target.value })}
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
-                    />
-                    {form.warrantyEnd && (
-                      <div className="text-[11px] text-brand-700 font-semibold mt-1">
-                        Kalan Garanti: {calcRemainingWarranty(form.warrantyEnd).text}
-                      </div>
-                    )}
-                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Garanti Bitiş Tarihi <span className="font-normal text-slate-400">(Android &amp; iPhone)</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={form.warrantyEnd}
+                    onChange={(e) => setForm({ ...form, warrantyEnd: e.target.value })}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                  />
+                  {form.warrantyEnd && (
+                    <div className="text-[11px] text-brand-700 font-semibold mt-1">
+                      Kalan Garanti: {calcRemainingWarranty(form.warrantyEnd).text}
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
 
             {/* 3. STOK KODU * / IMEI 1 / IMEI 2 / SERİ NO */}
@@ -1467,30 +1477,55 @@
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Alış Tipi (AF / MF)</label>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700">Alış Tipi (Opsiyonel)</label>
+                  {form.invoiceType && (
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, invoiceType: '' })}
+                      className="text-[10px] font-bold text-slate-400 hover:text-rose-600"
+                    >
+                      Temizle ×
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
                   {DEVICE_INVOICE_TYPES.map((t) => (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setForm({ ...form, invoiceType: t.id })}
-                      className={`px-2 py-2 text-xs font-bold rounded-xl border transition ${
+                      onClick={() => setForm({ ...form, invoiceType: form.invoiceType === t.id ? '' : t.id })}
+                      className={`px-2 py-2 text-[11px] font-bold rounded-xl border transition leading-tight ${
                         form.invoiceType === t.id
-                          ? (t.id === 'MF' ? 'bg-amber-600 text-white border-amber-600 shadow-xs' : 'bg-brand-600 text-white border-brand-600 shadow-xs')
+                          ? (t.id === 'MF'
+                              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                              : t.id === 'Eski Pasaport Kayıtlı'
+                              ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                              : 'bg-brand-600 text-white border-brand-600 shadow-xs')
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      {t.label}
+                      {t.id === 'Eski Pasaport Kayıtlı' ? 'Eski Pasaport' : t.label}
                     </button>
                   ))}
                 </div>
+                {form.condition === 'İkinci El' && !form.invoiceType && (
+                  <div className="text-[10px] text-slate-500 mt-1">2. El cihazda AF/MF seçmek zorunlu değildir.</div>
+                )}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Cihaz Durumu</label>
                 <select
                   value={form.condition}
-                  onChange={(e) => setForm({ ...form, condition: e.target.value })}
+                  onChange={(e) => {
+                    const nextCond = e.target.value;
+                    setForm({
+                      ...form,
+                      condition: nextCond,
+                      invoiceType: nextCond === 'İkinci El' && (form.invoiceType === 'AF' || form.invoiceType === 'MF') ? '' : form.invoiceType,
+                    });
+                  }}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
                 >
                   <option value="Sıfır">Sıfır</option>

@@ -318,7 +318,7 @@
           : null,
         deviceSnapshot: {
           batteryHealth: foundDevice?.platform === 'iPhone' ? (Number(form.inspectBattery) || null) : null,
-          warrantyEnd: foundDevice?.platform === 'iPhone' ? (form.inspectWarrantyEnd || null) : null,
+          warrantyEnd: form.inspectWarrantyEnd || null,
           condition: form.inspectCondition,
           notes: cleanInspectNotes,
         },
@@ -678,12 +678,10 @@
                         <input type="number" min="50" max="100" value={form.inspectBattery} onChange={(e) => setForm({ ...form, inspectBattery: e.target.value })} className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl" />
                       </div>
                     )}
-                    {foundDevice.platform === 'iPhone' && (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Garanti Bitiş Tarihi</label>
-                        <input type="date" value={form.inspectWarrantyEnd} onChange={(e) => setForm({ ...form, inspectWarrantyEnd: e.target.value })} className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl" />
-                      </div>
-                    )}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Garanti Bitiş Tarihi</label>
+                      <input type="date" value={form.inspectWarrantyEnd} onChange={(e) => setForm({ ...form, inspectWarrantyEnd: e.target.value })} className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl" />
+                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">Cihaz Durumu</label>
                       <select value={form.inspectCondition} onChange={(e) => setForm({ ...form, inspectCondition: e.target.value })} className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl">

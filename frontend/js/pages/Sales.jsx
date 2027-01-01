@@ -31,12 +31,14 @@
       storage: '',
       imei: '',
       imei2: '',
+      serialNo: '',
       region: 'Yurt İçi',
-      invoiceType: 'MF',
+      invoiceType: '',
       condition: 'İkinci El',
       batteryHealth: '90',
       warrantyEnd: '',
       valueTL: '',
+      note: '',
       ready: false, // Must be validated & confirmed before moving to next step!
     };
   }
@@ -505,12 +507,14 @@
           storage: t.storage,
           imei: t.imei.trim(),
           imei2: t.imei2.trim(),
+          serialNo: (t.serialNo || '').trim(),
           stockCode: sc.code,
           region: t.region,
-          invoiceType: t.invoiceType,
-          condition: t.condition,
+          invoiceType: t.invoiceType || '',
+          condition: t.condition || 'İkinci El',
           batteryHealth: t.batteryHealth,
-          warrantyEnd: t.warrantyEnd,
+          warrantyEnd: t.warrantyEnd || '',
+          note: (t.note || '').trim(),
           valueTL: Number(t.valueTL) || 0,
         };
       });
@@ -1072,6 +1076,15 @@
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                           <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Seri No</label>
+                            <input
+                              value={t.serialNo || ''}
+                              onChange={(e) => updateTradeIn(t.uid, { serialNo: e.target.value })}
+                              placeholder="Cihaz seri numarası"
+                              className="w-full px-2.5 py-2 text-xs font-mono border border-slate-300 rounded-xl"
+                            />
+                          </div>
+                          <div>
                             <label className="block text-[11px] font-semibold text-slate-600 mb-1">IMEI 1 * {sc.code && <span className="text-brand-700 font-mono">(Stok: #{sc.code})</span>}</label>
                             <input
                               value={t.imei}
@@ -1090,17 +1103,6 @@
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Yurt İçi / Yurt Dışı & AF / MF</label>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <select value={t.region} onChange={(e) => updateTradeIn(t.uid, { region: e.target.value })} className="px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white">
-                                {DEVICE_REGIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-                              </select>
-                              <select value={t.invoiceType} onChange={(e) => updateTradeIn(t.uid, { invoiceType: e.target.value })} className="px-2 py-2 text-xs border border-slate-300 rounded-xl bg-white">
-                                {DEVICE_INVOICE_TYPES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
-                              </select>
-                            </div>
-                          </div>
-                          <div>
                             <label className="block text-[11px] font-semibold text-amber-900 mb-1">Takas Alış Değeri (₺) *</label>
                             <input
                               type="number"
@@ -1113,18 +1115,63 @@
                           </div>
                         </div>
 
-                        {t.platform === 'iPhone' && (
-                          <div className="grid grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cihaz Durumu</label>
+                            <select
+                              value={t.condition || 'İkinci El'}
+                              onChange={(e) => {
+                                const nextCond = e.target.value;
+                                updateTradeIn(t.uid, {
+                                  condition: nextCond,
+                                  invoiceType: nextCond === 'İkinci El' && (t.invoiceType === 'AF' || t.invoiceType === 'MF') ? '' : t.invoiceType,
+                                });
+                              }}
+                              className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                            >
+                              <option value="İkinci El">İkinci El</option>
+                              <option value="Sıfır">Sıfır</option>
+                              <option value="Teşhir">Teşhir</option>
+                              <option value="Yenilenmiş">Yenilenmiş</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Yurt İçi / Yurt Dışı</label>
+                            <select value={t.region} onChange={(e) => updateTradeIn(t.uid, { region: e.target.value })} className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+                              {DEVICE_REGIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Alış Tipi (Opsiyonel)</label>
+                            <select value={t.invoiceType || ''} onChange={(e) => updateTradeIn(t.uid, { invoiceType: e.target.value })} className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-xl bg-white">
+                              <option value="">Seçilmedi (2. El)</option>
+                              {DEVICE_INVOICE_TYPES.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Garanti Bitiş Tarihi</label>
+                            <input type="date" value={t.warrantyEnd || ''} onChange={(e) => updateTradeIn(t.uid, { warrantyEnd: e.target.value })} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          {t.platform === 'iPhone' && (
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-600 mb-1">Pil Sağlığı (%)</label>
-                              <input type="number" min="50" max="100" value={t.batteryHealth} onChange={(e) => updateTradeIn(t.uid, { batteryHealth: e.target.value })} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                              <input type="number" min="50" max="100" value={t.batteryHealth} onChange={(e) => updateTradeIn(t.uid, { batteryHealth: e.target.value })} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white" />
                             </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Garanti Bitiş</label>
-                              <input type="date" value={t.warrantyEnd} onChange={(e) => updateTradeIn(t.uid, { warrantyEnd: e.target.value })} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
-                            </div>
+                          )}
+                          <div className={t.platform === 'iPhone' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Açıklama / Cihaz Notu</label>
+                            <input
+                              type="text"
+                              value={t.note || ''}
+                              onChange={(e) => updateTradeIn(t.uid, { note: e.target.value })}
+                              placeholder="Örn: Kutu fatura tam, kasa temiz, ekran koruyuculu..."
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl bg-white"
+                            />
                           </div>
-                        )}
+                        </div>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                           {missing.length > 0 ? (

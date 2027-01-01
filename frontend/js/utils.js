@@ -32,6 +32,7 @@
   const DEVICE_INVOICE_TYPES = [
     { id: 'AF', label: 'AF' },
     { id: 'MF', label: 'MF' },
+    { id: 'Eski Pasaport Kayıtlı', label: 'Eski Pasaport Kayıtlı' },
   ];
 
   function formatTRY(amount) {

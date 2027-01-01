@@ -464,6 +464,35 @@
       showToast(`${target.brand} ${target.model} (#${target.stockCode}) silindi (Soft Delete).`);
     };
 
+    const handleAddCustomerDebt = ({ customerId, amountTL, note }) => {
+      const amt = Math.abs(Number(amountTL) || 0);
+      if (!customerId || amt <= 0) return;
+      const cust = customers.find((c) => c.id === customerId);
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === customerId
+            ? { ...c, debtToCustomerTL: (Number(c.debtToCustomerTL) || 0) + amt }
+            : c
+        )
+      );
+      // Store as signed negative entry in debtPayments with accountId='manual_debt'
+      // so computedDebtTL = (devices + returns - sum(debtPayments)) automatically adds +amt,
+      // while Kasa/Kart statements ignore it (zero DB migration needed!)
+      setDebtPayments((prev) => [
+        {
+          id: 'dp-add-' + Date.now(),
+          date: new Date().toISOString(),
+          customerId,
+          accountId: 'manual_debt',
+          amountTL: -amt,
+          note: note || 'Cariye manuel borç kaydı',
+        },
+        ...prev,
+      ]);
+      addLog('Müşteriler / Cari', 'Cariye Manuel Borç Eklendi', `${cust?.name || '-'} | +${formatTRY(amt)}${note ? ` | ${note}` : ''}`, { type: 'finance' });
+      showToast(`${cust?.name || 'Müşteri'} carisine ${formatTRY(amt)} borç eklendi.`);
+    };
+
     const handlePayCustomerDebt = ({ customerId, accountId, amountTL, note }) => {
       const amt = Number(amountTL) || 0;
       if (!customerId || !accountId || amt <= 0) return;
@@ -942,12 +971,13 @@
           color: t.color || '-',
           imei: t.imei || String(Date.now()).slice(-15),
           imei2: t.imei2 || '',
+          serialNo: t.serialNo || '-',
           stockCode: t.stockCode || String(Date.now()).slice(-4),
           condition: t.condition || 'İkinci El',
           region: t.region || 'Yurt İçi',
-          invoiceType: t.invoiceType || 'MF',
+          invoiceType: t.invoiceType || '',
           batteryHealth: t.platform === 'iPhone' ? Number(t.batteryHealth) || 90 : null,
-          warrantyEnd: t.platform === 'iPhone' ? t.warrantyEnd || null : null,
+          warrantyEnd: t.warrantyEnd || null,
           status: 'Stokta',
           purchasedFromId: payload.customerId,
           purchaseCurrency: 'TL',
@@ -956,7 +986,8 @@
           purchasePriceTL: t.valueTL,
           salePriceTL: Math.round((Number(t.valueTL) || 0) * 1.15),
           purchaseDate: new Date().toISOString(),
-          note: `Satış takası ile alındı (${cust?.name || ''})`,
+          notes: t.note ? [t.note, `Satış takası ile alındı (${cust?.name || ''})`] : [`Satış takası ile alındı (${cust?.name || ''})`],
+          note: t.note ? `${t.note} • Satış takası (${cust?.name || ''})` : `Satış takası ile alındı (${cust?.name || ''})`,
         }));
         return [...tradeIns, ...updated];
       });
@@ -1691,6 +1722,7 @@
             onAddCustomer={handleAddCustomer}
             onEditCustomer={handleEditCustomer}
             onPayCustomerDebt={handlePayCustomerDebt}
+            onAddCustomerDebt={handleAddCustomerDebt}
           />
         )}
 
@@ -1715,6 +1747,7 @@
             onAddBank={handleAddBank}
             onCreateVirman={handleCreateVirman}
             onCreateExpense={handleCreateExpense}
+            onAddCustomerDebt={handleAddCustomerDebt}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             securityPin={securityPin}
           />
