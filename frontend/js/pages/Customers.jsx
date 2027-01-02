@@ -95,7 +95,9 @@
         const customerDebtPayments = dpByCust.get(c.id) || [];
 
         const totalBoughtTL = boughtList.reduce((s, x) => s + (Number(x.totalAmountTL) || 0), 0);
-        const totalSoldToUsTL = soldToUsList.reduce((s, d) => s + (Number(d.purchasePriceTL) || 0), 0);
+        const totalSoldDevicesTL = soldToUsList.reduce((s, d) => s + (Number(d.purchasePriceTL) || 0), 0);
+        const totalSoldAccessoriesTL = soldAccessoriesList.reduce((s, a) => s + ((Number(a.stock) || 0) * (Number(a.purchasePrice) || 0)), 0);
+        const totalSoldToUsTL = totalSoldDevicesTL + totalSoldAccessoriesTL;
 
         const debtFromDevices = soldToUsList
           .filter((d) => d.purchasePaymentAccountId === 'borc')

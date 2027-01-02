@@ -582,6 +582,13 @@
       setAccessories((prev) => [acc, ...prev]);
 
       if (totalBuyTL > 0 && payAccId === 'borc' && acc.purchasedFromId) {
+        setCustomers((prev) =>
+          prev.map((c) =>
+            c.id === acc.purchasedFromId
+              ? { ...c, debtToCustomerTL: (Number(c.debtToCustomerTL) || 0) + totalBuyTL }
+              : c
+          )
+        );
         setDebtPayments((prev) => [
           {
             id: 'dp-acc-' + Date.now(),
@@ -1799,6 +1806,7 @@
             virmans={virmans}
             expenses={expenses}
             returns={returns}
+            accessories={accessories}
             accessorySales={accessorySales}
             debtPayments={debtPayments}
             catalog={catalog}
@@ -1814,6 +1822,7 @@
             onCreateVirman={handleCreateVirman}
             onCreateExpense={handleCreateExpense}
             onAddCustomerDebt={handleAddCustomerDebt}
+            onPayCustomerDebt={handlePayCustomerDebt}
             onGoToDataCenter={() => navigateWithFilter('datacenter', {})}
             securityPin={securityPin}
           />

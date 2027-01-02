@@ -17,6 +17,7 @@
     virmans,
     expenses = [],
     returns = [],
+    accessories = [],
     accessorySales = [],
     debtPayments = [],
     catalog,
@@ -25,6 +26,7 @@
     initialFilter,
     onAddCustomer,
     onAddCustomerDebt,
+    onPayCustomerDebt,
     onAddAccount,
     onEditAccount,
     onSoftDeleteAccount,
@@ -203,6 +205,7 @@
         salesMap.set(s.customerId, cur);
       }
       const devMap = new Map();
+      const accBuyMap = new Map();
       const debtMap = new Map();
       for (let i = 0; i < devices.length; i++) {
         const d = devices[i];
@@ -214,6 +217,14 @@
         if (d.purchasePaymentAccountId === 'borc') {
           debtMap.set(d.purchasedFromId, (debtMap.get(d.purchasedFromId) || 0) + (Number(d.purchasePriceTL) || 0));
         }
+      }
+      for (let i = 0; i < (accessories || []).length; i++) {
+        const a = accessories[i];
+        if (!a.purchasedFromId) continue;
+        const cur = accBuyMap.get(a.purchasedFromId) || { count: 0, total: 0 };
+        cur.count += 1;
+        cur.total += (Number(a.stock) || 0) * (Number(a.purchasePrice) || 0);
+        accBuyMap.set(a.purchasedFromId, cur);
       }
       for (let i = 0; i < (returns || []).length; i++) {
         const r = returns[i];
@@ -229,8 +240,8 @@
         if (!dp.customerId) continue;
         debtMap.set(dp.customerId, (debtMap.get(dp.customerId) || 0) - (Number(dp.amountTL) || 0));
       }
-      return { salesMap, devMap, debtMap };
-    }, [sales, devices, returns, debtPayments]);
+      return { salesMap, devMap, accBuyMap, debtMap };
+    }, [sales, devices, accessories, returns, debtPayments]);
 
     const getAccountName = (id) => {
       const found = accountMap.get(id);
@@ -760,11 +771,14 @@
     };
 
     const customerHistory = useMemo(() => {
-      if (!selectedCustomer) return { boughtFromUs: [], soldToUs: [] };
+      if (!selectedCustomer) return { boughtFromUs: [], soldToUs: [], soldAccessories: [], debtList: [], debtTL: 0 };
       const boughtFromUs = sales.filter((s) => s.customerId === selectedCustomer.id);
       const soldToUs = devices.filter((d) => d.purchasedFromId === selectedCustomer.id);
-      return { boughtFromUs, soldToUs };
-    }, [selectedCustomer, sales, devices]);
+      const soldAccessories = (accessories || []).filter((a) => a.purchasedFromId === selectedCustomer.id);
+      const debtList = (debtPayments || []).filter((dp) => dp.customerId === selectedCustomer.id);
+      const debtTL = Math.max(0, cariCustStats.debtMap.get(selectedCustomer.id) || 0);
+      return { boughtFromUs, soldToUs, soldAccessories, debtList, debtTL };
+    }, [selectedCustomer, sales, devices, accessories, debtPayments, cariCustStats]);
 
     const totalCashAndBankAssets = activeAccounts.filter((a) => a.type !== 'kredi_karti').reduce((s, a) => s + (Number(a.balance) || 0), 0);
     const totalCreditCardDebt = activeAccounts.filter((a) => a.type === 'kredi_karti' && Number(a.balance) < 0).reduce((s, a) => s + Math.abs(Number(a.balance) || 0), 0);
@@ -887,11 +901,12 @@
                   {filteredCustomers.slice((custPage - 1) * custPageSize, custPage * custPageSize).map((c) => {
                     const bStat = cariCustStats.salesMap.get(c.id) || { count: 0, total: 0 };
                     const sStat = cariCustStats.devMap.get(c.id) || { count: 0, total: 0 };
+                    const aStat = cariCustStats.accBuyMap.get(c.id) || { count: 0, total: 0 };
                     const debtTL = Math.max(0, cariCustStats.debtMap.get(c.id) || 0);
                     const boughtList = { length: bStat.count };
                     const soldList = { length: sStat.count };
                     const incomeTL = bStat.total;
-                    const expenseTL = sStat.total;
+                    const expenseTL = sStat.total + aStat.total;
                     return (
                       <tr
                         key={c.id}
@@ -1728,6 +1743,15 @@
         >
           {selectedCustomer && (
             <div className="space-y-5">
+              {customerHistory.debtTL > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase text-amber-800">Müşteriye Güncel Borcumuz</div>
+                    <div className="text-xl font-extrabold text-amber-900">{formatTRY(customerHistory.debtTL)}</div>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <h4 className="text-xs font-bold uppercase text-brand-700 mb-2">Bizden Aldığı Cihazlar ({customerHistory.boughtFromUs.length})</h4>
                 {customerHistory.boughtFromUs.length === 0 ? (
@@ -1773,6 +1797,61 @@
                   </div>
                 )}
               </div>
+
+              {customerHistory.soldAccessories.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase text-indigo-700 mb-2">Bize Sattığı Aksesuarlar ({customerHistory.soldAccessories.length})</h4>
+                  <div className="space-y-2">
+                    {customerHistory.soldAccessories.map((a) => (
+                      <div key={a.id} className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <div className="font-bold text-slate-900 text-sm">{a.name} ({a.category})</div>
+                          <div className="text-slate-600 mt-0.5">
+                            Uyumlu: {a.deviceBrand} {a.deviceModel} • Stok: {a.stock} adet • Birim Alış: {formatTRY(a.purchasePrice)}
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full font-bold border ${
+                          a.purchasePaymentAccountId === 'borc'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}>
+                          {a.purchasePaymentAccountId === 'borc' ? 'Cari Borç' : a.purchasePaymentAccountId === 'mevcut_stok' ? 'Açılış Stoğu' : 'Hesaptan Ödendi'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {customerHistory.debtList.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase text-amber-700 mb-2">Cari Borç & Ödeme Hareketleri ({customerHistory.debtList.length})</h4>
+                  <div className="space-y-2">
+                    {customerHistory.debtList.map((dp) => {
+                      const isDebtAdd = dp.accountId === 'manual_debt' || Number(dp.amountTL) < 0;
+                      const absAmt = Math.abs(Number(dp.amountTL) || 0);
+                      return (
+                        <div
+                          key={dp.id}
+                          className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                            isDebtAdd ? 'border-amber-200 bg-amber-50/60' : 'border-emerald-200 bg-emerald-50/50'
+                          }`}
+                        >
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {isDebtAdd ? 'Borç Eklendi' : 'Borç Ödemesi Yapıldı'}
+                            </div>
+                            <div className="text-slate-600">{formatDateTimeTR(dp.date)}{dp.note ? ` • ${dp.note}` : ''}</div>
+                          </div>
+                          <div className={`font-extrabold ${isDebtAdd ? 'text-amber-800' : 'text-emerald-700'}`}>
+                            {isDebtAdd ? `+${formatTRY(absAmt)}` : `-${formatTRY(absAmt)}`}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </Modal>

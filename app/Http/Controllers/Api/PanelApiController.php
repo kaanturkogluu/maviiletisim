@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 class PanelApiController extends Controller
@@ -155,6 +156,7 @@ class PanelApiController extends Controller
             'purchaseHistory' => $r->purchase_history ? json_decode($r->purchase_history, true) : [],
         ])->values();
 
+        $hasAccPurchaseCols = Schema::hasColumn('accessories', 'purchased_from_id');
         $accessories = DB::table('accessories')->whereNull('deleted_at')->orderByDesc('created_at')->get()->map(fn ($r) => [
             'id' => $r->id,
             'devicePlatform' => $r->device_platform ?? 'Evrensel',
@@ -167,8 +169,8 @@ class PanelApiController extends Controller
             'minStock' => (int) $r->min_stock,
             'purchasePrice' => (float) $r->purchase_price,
             'salePrice' => (float) $r->sale_price,
-            'purchasedFromId' => $r->purchased_from_id ?? '',
-            'purchasePaymentAccountId' => $r->purchase_payment_account_id ?? '',
+            'purchasedFromId' => $hasAccPurchaseCols ? ($r->purchased_from_id ?? '') : '',
+            'purchasePaymentAccountId' => $hasAccPurchaseCols ? ($r->purchase_payment_account_id ?? '') : '',
         ])->values();
 
         $sales = DB::table('sales')->whereNull('deleted_at')->orderByDesc('date')->get()->map(fn ($r) => [
@@ -433,23 +435,34 @@ class PanelApiController extends Controller
             }
 
             if (isset($payload['accessories']) && is_array($payload['accessories'])) {
-                $this->syncTable('accessories', $payload['accessories'], fn ($a) => [
-                    'id' => (string) ($a['id'] ?? ''),
-                    'device_platform' => (string) ($a['devicePlatform'] ?? 'Evrensel'),
-                    'device_brand' => (string) ($a['deviceBrand'] ?? 'Evrensel'),
-                    'device_model' => (string) ($a['deviceModel'] ?? 'Tüm Cihazlar'),
-                    'barcode' => (string) ($a['barcode'] ?? ''),
-                    'name' => (string) ($a['name'] ?? ''),
-                    'category' => (string) ($a['category'] ?? 'Diğer'),
-                    'stock' => (int) ($a['stock'] ?? 0),
-                    'min_stock' => (int) ($a['minStock'] ?? 5),
-                    'purchase_price' => (float) ($a['purchasePrice'] ?? 0),
-                    'sale_price' => (float) ($a['salePrice'] ?? 0),
-                    'purchased_from_id' => (string) ($a['purchasedFromId'] ?? ''),
-                    'purchase_payment_account_id' => (string) ($a['purchasePaymentAccountId'] ?? ''),
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ], ['device_platform', 'device_brand', 'device_model', 'barcode', 'name', 'category', 'stock', 'min_stock', 'purchase_price', 'sale_price', 'purchased_from_id', 'purchase_payment_account_id', 'updated_at']);
+                $hasAccPurchaseCols = Schema::hasColumn('accessories', 'purchased_from_id');
+                $accUpdateCols = ['device_platform', 'device_brand', 'device_model', 'barcode', 'name', 'category', 'stock', 'min_stock', 'purchase_price', 'sale_price', 'updated_at'];
+                if ($hasAccPurchaseCols) {
+                    $accUpdateCols[] = 'purchased_from_id';
+                    $accUpdateCols[] = 'purchase_payment_account_id';
+                }
+                $this->syncTable('accessories', $payload['accessories'], function ($a) use ($now, $hasAccPurchaseCols) {
+                    $row = [
+                        'id' => (string) ($a['id'] ?? ''),
+                        'device_platform' => (string) ($a['devicePlatform'] ?? 'Evrensel'),
+                        'device_brand' => (string) ($a['deviceBrand'] ?? 'Evrensel'),
+                        'device_model' => (string) ($a['deviceModel'] ?? 'Tüm Cihazlar'),
+                        'barcode' => (string) ($a['barcode'] ?? ''),
+                        'name' => (string) ($a['name'] ?? ''),
+                        'category' => (string) ($a['category'] ?? 'Diğer'),
+                        'stock' => (int) ($a['stock'] ?? 0),
+                        'min_stock' => (int) ($a['minStock'] ?? 5),
+                        'purchase_price' => (float) ($a['purchasePrice'] ?? 0),
+                        'sale_price' => (float) ($a['salePrice'] ?? 0),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                    if ($hasAccPurchaseCols) {
+                        $row['purchased_from_id'] = (string) ($a['purchasedFromId'] ?? '');
+                        $row['purchase_payment_account_id'] = (string) ($a['purchasePaymentAccountId'] ?? '');
+                    }
+                    return $row;
+                }, $accUpdateCols);
             }
 
             if (isset($payload['sales']) && is_array($payload['sales'])) {
