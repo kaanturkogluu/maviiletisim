@@ -223,7 +223,9 @@
       });
     }, [accessories, search, onlyLow, platformFilter, categoryFilter]);
 
-    // Group accessories by Device (Platform + Brand + Model) for Accordion
+    // Group accessories by Device (Platform + Brand + Model), then nested by Category
+    const [openCatGroups, setOpenCatGroups] = useState({});
+
     const grouped = useMemo(() => {
       const map = new Map();
       filtered.forEach((a) => {
@@ -238,6 +240,7 @@
             brand,
             model,
             items: [],
+            catMap: new Map(),
             totalStock: 0,
             lowCount: 0,
             totalPurchase: 0,
@@ -250,21 +253,53 @@
         if (a.stock <= a.minStock) g.lowCount += 1;
         g.totalPurchase += a.stock * a.purchasePrice;
         g.totalSale += a.stock * a.salePrice;
+
+        const cat = a.category || 'Diğer';
+        const catKey = `${key}|${cat}`;
+        if (!g.catMap.has(catKey)) {
+          g.catMap.set(catKey, {
+            key: catKey,
+            category: cat,
+            items: [],
+            totalStock: 0,
+            lowCount: 0,
+            totalPurchase: 0,
+            totalSale: 0,
+          });
+        }
+        const cg = g.catMap.get(catKey);
+        cg.items.push(a);
+        cg.totalStock += a.stock;
+        if (a.stock <= a.minStock) cg.lowCount += 1;
+        cg.totalPurchase += a.stock * a.purchasePrice;
+        cg.totalSale += a.stock * a.salePrice;
       });
-      return Array.from(map.values());
+      return Array.from(map.values()).map((g) => ({
+        ...g,
+        categories: Array.from(g.catMap.values()).sort((x, y) => x.category.localeCompare(y.category, 'tr')),
+      }));
     }, [filtered]);
 
     const toggleGroup = (key) => {
       setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
     };
 
-    const toggleAll = (expand) => {
-      const next = {};
-      grouped.forEach((g) => { next[g.key] = expand; });
-      setOpenGroups(next);
+    const toggleCatGroup = (catKey) => {
+      setOpenCatGroups((prev) => ({ ...prev, [catKey]: !prev[catKey] }));
     };
 
-    const openAddForDevice = (platform = 'iPhone', brand = 'Apple', model = '') => {
+    const toggleAll = (expand) => {
+      const next = {};
+      const nextCats = {};
+      grouped.forEach((g) => {
+        next[g.key] = expand;
+        g.categories.forEach((cg) => { nextCats[cg.key] = expand; });
+      });
+      setOpenGroups(next);
+      setOpenCatGroups(nextCats);
+    };
+
+    const openAddForDevice = (platform = 'iPhone', brand = 'Apple', model = '', defaultCategory = 'Kılıf') => {
       setEditingAccessory(null);
       setApplyFinanceOnEdit(false);
       setForm({
@@ -275,7 +310,7 @@
         customDeviceModel: '',
         barcode: '',
         name: '',
-        category: 'Kılıf',
+        category: defaultCategory || 'Kılıf',
         stock: 10,
         minStock: 5,
         purchasePrice: 0,
@@ -663,139 +698,191 @@
                   </div>
                 </div>
 
-                {/* ACCORDION BODY */}
+                {/* ACCORDION BODY — NESTED CATEGORY ACCORDIONS */}
                 {isOpen && (
-                  <div className="border-t border-slate-100">
-                    {/* Desktop Table */}
-                    <div className="hidden md:block overflow-x-auto">
-                      <table className="w-full text-left text-sm">
-                        <thead className="bg-slate-50/70 text-slate-500 text-[11px] uppercase border-b border-slate-100">
-                          <tr>
-                            <th className="px-5 py-2.5 font-semibold">Barkod</th>
-                            <th className="px-4 py-2.5 font-semibold">Aksesuar Adı</th>
-                            <th className="px-4 py-2.5 font-semibold">Kategori</th>
-                            <th className="px-4 py-2.5 font-semibold text-center">Stok Adedi</th>
-                            <th className="px-4 py-2.5 font-semibold text-right">Alış</th>
-                            <th className="px-4 py-2.5 font-semibold text-right">Satış</th>
-                            <th className="px-5 py-2.5 font-semibold text-right">Toplam / İşlem</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {group.items.map((a) => {
-                            const isLow = a.stock <= a.minStock;
-                            return (
-                              <tr key={a.id} className="hover:bg-blue-50/30">
-                                <td className="px-5 py-3 font-mono text-xs text-slate-500">{a.barcode}</td>
-                                <td className="px-4 py-3 font-semibold text-slate-900">
-                                  <div>
-                                    {a.name}
-                                    {isLow && <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Kritik</span>}
-                                  </div>
-                                  {a.purchasedFromId && getCustomerName(a.purchasedFromId) ? (
-                                    <div className="text-[11px] font-normal text-slate-500 mt-0.5">
-                                      Alındığı: <span className="font-semibold text-slate-700">{getCustomerName(a.purchasedFromId)}</span>
-                                      {a.purchasePaymentAccountId === 'borc' && (
-                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">Borç</span>
-                                      )}
-                                      {a.purchasePaymentAccountId === 'mevcut_stok' && (
-                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">Direkt Stok</span>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    <div className="text-[11px] font-normal text-slate-400 mt-0.5">
-                                      {a.purchasePaymentAccountId === 'mevcut_stok' ? 'Direkt Stok (Kasasız)' : 'Tedarikçi belirtilmedi'}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="px-4 py-3 text-xs text-slate-600">{a.category}</td>
-                                <td className="px-4 py-3">
-                                  <div className="flex items-center justify-center gap-2">
-                                    <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-slate-700">-</button>
-                                    <span className={`w-9 text-center font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
-                                    <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-slate-700">+</button>
-                                  </div>
-                                </td>
-                                <td className="px-4 py-3 text-right text-slate-600">{formatTRY(a.purchasePrice)}</td>
-                                <td className="px-4 py-3 text-right font-semibold text-brand-700">{formatTRY(a.salePrice)}</td>
-                                <td className="px-5 py-3 text-right whitespace-nowrap space-x-1.5">
-                                  <span className="font-bold text-slate-900 mr-1.5">{formatTRY(a.stock * a.salePrice)}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditModal(a)}
-                                    className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-                                    title="Aksesuarı ve tedarikçiyi düzenle"
-                                  >
-                                    Düzenle
-                                  </button>
-                                  {onDeleteAccessory && (
-                                    <button
-                                      type="button"
-                                      onClick={() => requestDeleteAccessory(a)}
-                                      className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
-                                      title="Aksesuarı Sil (Şifre Onaylı)"
-                                    >
-                                      Sil
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    disabled={a.stock <= 0}
-                                    onClick={() => openSellModal(a)}
-                                    className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-40"
-                                  >
-                                    Sat
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Mobile Cards */}
-                    <div className="md:hidden divide-y divide-slate-100">
-                      {group.items.map((a) => {
-                        const isLow = a.stock <= a.minStock;
-                        return (
-                          <div key={a.id} className="p-4 flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-sm text-slate-900 truncate">
-                                {a.name}
-                                {isLow && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700">Kritik</span>}
+                  <div className="border-t border-slate-100 bg-slate-50/40 p-2.5 sm:p-3 space-y-2">
+                    {group.categories.map((catGroup) => {
+                      const isCatOpen = (search.trim() || categoryFilter !== 'all' || onlyLow) ? true : !!openCatGroups[catGroup.key];
+                      return (
+                        <div key={catGroup.key} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+                          {/* 2. SEVİYE AKORDİYON BAŞLIĞI (AKSESUAR KATEGORİSİ) */}
+                          <div
+                            onClick={() => toggleCatGroup(catGroup.key)}
+                            className="px-3.5 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-slate-50 transition select-none"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-transform ${isCatOpen ? 'bg-indigo-600 text-white rotate-90' : 'bg-slate-100 text-slate-600'}`}>
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                                </svg>
                               </div>
-                              <div className="text-xs text-slate-500 mt-0.5">
-                                {a.category} • Satış: <strong className="text-brand-700">{formatTRY(a.salePrice)}</strong>
-                                {a.purchasedFromId && getCustomerName(a.purchasedFromId) && (
-                                  <span> • {getCustomerName(a.purchasedFromId)}</span>
+                              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                <span className="font-bold text-xs sm:text-sm text-slate-900">{catGroup.category}</span>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
+                                  {catGroup.items.length} çeşit • {catGroup.totalStock} adet
+                                </span>
+                                {catGroup.lowCount > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                    {catGroup.lowCount} Kritik
+                                  </span>
                                 )}
                               </div>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
+
+                            <div className="flex items-center gap-2.5 ml-auto">
+                              <div className="text-right hidden sm:block">
+                                <span className="text-xs font-extrabold text-brand-700">{formatTRY(catGroup.totalSale)}</span>
+                                <span className="text-[10px] text-slate-400 ml-1.5">(Alış: {formatTRY(catGroup.totalPurchase)})</span>
+                              </div>
                               <button
                                 type="button"
-                                onClick={() => openEditModal(a)}
-                                className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openAddForDevice(group.platform, group.brand, group.model, catGroup.category);
+                                }}
+                                className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 whitespace-nowrap"
                               >
-                                Düzenle
+                                + Ekle
                               </button>
-                              {onDeleteAccessory && (
-                                <button
-                                  type="button"
-                                  onClick={() => requestDeleteAccessory(a)}
-                                  className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200"
-                                >
-                                  Sil
-                                </button>
-                              )}
-                              <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">-</button>
-                              <span className={`w-7 text-center text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
-                              <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">+</button>
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
+
+                          {/* 2. SEVİYE AKORDİYON İÇERİĞİ */}
+                          {isCatOpen && (
+                            <div className="border-t border-slate-100">
+                              {/* Desktop Table */}
+                              <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full text-left text-sm">
+                                  <thead className="bg-slate-50/70 text-slate-500 text-[11px] uppercase border-b border-slate-100">
+                                    <tr>
+                                      <th className="px-4 py-2 font-semibold">Barkod</th>
+                                      <th className="px-4 py-2 font-semibold">Aksesuar Adı</th>
+                                      <th className="px-4 py-2 font-semibold text-center">Stok Adedi</th>
+                                      <th className="px-4 py-2 font-semibold text-right">Alış</th>
+                                      <th className="px-4 py-2 font-semibold text-right">Satış</th>
+                                      <th className="px-4 py-2 font-semibold text-right">Toplam / İşlem</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {catGroup.items.map((a) => {
+                                      const isLow = a.stock <= a.minStock;
+                                      return (
+                                        <tr key={a.id} className="hover:bg-blue-50/30">
+                                          <td className="px-4 py-2.5 font-mono text-xs text-slate-500">{a.barcode}</td>
+                                          <td className="px-4 py-2.5 font-semibold text-slate-900">
+                                            <div>
+                                              {a.name}
+                                              {isLow && <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Kritik</span>}
+                                            </div>
+                                            {a.purchasedFromId && getCustomerName(a.purchasedFromId) ? (
+                                              <div className="text-[11px] font-normal text-slate-500 mt-0.5">
+                                                Alındığı: <span className="font-semibold text-slate-700">{getCustomerName(a.purchasedFromId)}</span>
+                                                {a.purchasePaymentAccountId === 'borc' && (
+                                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">Borç</span>
+                                                )}
+                                                {a.purchasePaymentAccountId === 'mevcut_stok' && (
+                                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">Direkt Stok</span>
+                                                )}
+                                              </div>
+                                            ) : (
+                                              <div className="text-[11px] font-normal text-slate-400 mt-0.5">
+                                                {a.purchasePaymentAccountId === 'mevcut_stok' ? 'Direkt Stok (Kasasız)' : 'Tedarikçi belirtilmedi'}
+                                              </div>
+                                            )}
+                                          </td>
+                                          <td className="px-4 py-2.5">
+                                            <div className="flex items-center justify-center gap-2">
+                                              <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-slate-700">-</button>
+                                              <span className={`w-9 text-center font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
+                                              <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-slate-700">+</button>
+                                            </div>
+                                          </td>
+                                          <td className="px-4 py-2.5 text-right text-slate-600">{formatTRY(a.purchasePrice)}</td>
+                                          <td className="px-4 py-2.5 text-right font-semibold text-brand-700">{formatTRY(a.salePrice)}</td>
+                                          <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5">
+                                            <span className="font-bold text-slate-900 mr-1.5">{formatTRY(a.stock * a.salePrice)}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() => openEditModal(a)}
+                                              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                              title="Aksesuarı ve tedarikçiyi düzenle"
+                                            >
+                                              Düzenle
+                                            </button>
+                                            {onDeleteAccessory && (
+                                              <button
+                                                type="button"
+                                                onClick={() => requestDeleteAccessory(a)}
+                                                className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                                                title="Aksesuarı Sil (Şifre Onaylı)"
+                                              >
+                                                Sil
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              disabled={a.stock <= 0}
+                                              onClick={() => openSellModal(a)}
+                                              className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-40"
+                                            >
+                                              Sat
+                                            </button>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+
+                              {/* Mobile Cards */}
+                              <div className="md:hidden divide-y divide-slate-100">
+                                {catGroup.items.map((a) => {
+                                  const isLow = a.stock <= a.minStock;
+                                  return (
+                                    <div key={a.id} className="p-3.5 flex items-center justify-between gap-3">
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-sm text-slate-900 truncate">
+                                          {a.name}
+                                          {isLow && <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700">Kritik</span>}
+                                        </div>
+                                        <div className="text-xs text-slate-500 mt-0.5">
+                                          Satış: <strong className="text-brand-700">{formatTRY(a.salePrice)}</strong>
+                                          {a.purchasedFromId && getCustomerName(a.purchasedFromId) && (
+                                            <span> • {getCustomerName(a.purchasedFromId)}</span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditModal(a)}
+                                          className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700"
+                                        >
+                                          Düzenle
+                                        </button>
+                                        {onDeleteAccessory && (
+                                          <button
+                                            type="button"
+                                            onClick={() => requestDeleteAccessory(a)}
+                                            className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200"
+                                          >
+                                            Sil
+                                          </button>
+                                        )}
+                                        <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">-</button>
+                                        <span className={`w-7 text-center text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
+                                        <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">+</button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
