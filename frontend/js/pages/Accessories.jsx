@@ -116,7 +116,7 @@
     const [quickCustSaving, setQuickCustSaving] = useState(false);
     const [quickCustError, setQuickCustError] = useState('');
 
-    const handleQuickCustomerSave = () => {
+    const handleQuickCustomerSave = (target = 'add') => {
       if (!quickCustName.trim() || quickCustSaving || !onQuickAddCustomer) return;
       const digits = normalizePhoneDigits(quickCustPhone);
       if (digits.length !== 11) {
@@ -139,11 +139,15 @@
           phone: formatted,
           type: quickCustType,
         });
-        setForm((prev) => ({ ...prev, purchasedFromId: created.id }));
+        if (target === 'sell') {
+          setSellForm((prev) => ({ ...prev, customerId: created.id }));
+        } else {
+          setForm((prev) => ({ ...prev, purchasedFromId: created.id }));
+        }
         setQuickCustName('');
         setQuickCustTc('');
         setQuickCustPhone('');
-        setQuickCustType('Esnaf / Toptancı');
+        setQuickCustType(target === 'sell' ? 'Bireysel' : 'Esnaf / Toptancı');
         setQuickCustSaving(false);
         setQuickCustOpen(false);
       }, 250);
@@ -1140,7 +1144,7 @@
                       <button
                         type="button"
                         disabled={quickCustSaving}
-                        onClick={handleQuickCustomerSave}
+                        onClick={() => handleQuickCustomerSave('add')}
                         className="px-3 py-1.5 text-xs font-bold bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-60 whitespace-nowrap"
                       >
                         {quickCustSaving ? '...' : 'Ekle & Seç'}
@@ -1255,7 +1259,22 @@
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Müşteri *</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-xs font-semibold text-slate-700">Müşteri *</label>
+                  {onQuickAddCustomer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickCustError('');
+                        setQuickCustType('Bireysel');
+                        setQuickCustOpen(!quickCustOpen);
+                      }}
+                      className="text-[11px] font-bold text-brand-700 hover:underline"
+                    >
+                      {quickCustOpen ? 'Vazgeç' : '+ Yeni Müşteri Ekle'}
+                    </button>
+                  )}
+                </div>
                 <Select2
                   required
                   value={sellForm.customerId}
@@ -1266,6 +1285,61 @@
                 />
               </div>
             </div>
+
+            {quickCustOpen && (
+              <div className="bg-brand-50 border border-brand-200 rounded-xl p-3 space-y-2">
+                <div className="text-[11px] font-bold text-brand-900">Hızlı Müşteri Ekle</div>
+                {quickCustError && (
+                  <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
+                    ⚠ {quickCustError}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    disabled={quickCustSaving}
+                    value={quickCustName}
+                    onChange={(e) => setQuickCustName(e.target.value)}
+                    placeholder="Ad Soyad / Firma Ünvanı *"
+                    className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                  />
+                  <input
+                    disabled={quickCustSaving}
+                    value={quickCustPhone}
+                    onChange={(e) => { setQuickCustError(''); setQuickCustPhone(formatPhoneTR(e.target.value)); }}
+                    placeholder="0505 712 88 31 *"
+                    maxLength="14"
+                    className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg"
+                  />
+                  <input
+                    disabled={quickCustSaving}
+                    value={quickCustTc}
+                    onChange={(e) => setQuickCustTc(normalizeTcNo(e.target.value))}
+                    placeholder="T.C. Kimlik No (11 hane)"
+                    maxLength="11"
+                    className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg"
+                  />
+                  <div className="flex gap-2">
+                    <select
+                      disabled={quickCustSaving}
+                      value={quickCustType}
+                      onChange={(e) => setQuickCustType(e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                    >
+                      <option value="Bireysel">Bireysel</option>
+                      <option value="Esnaf / Toptancı">Esnaf / Toptancı</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={quickCustSaving}
+                      onClick={() => handleQuickCustomerSave('sell')}
+                      className="px-3 py-1.5 text-xs font-bold bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {quickCustSaving ? '...' : 'Ekle & Seç'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {(() => {
               const selAcc = accessories.find((a) => a.id === sellForm.accessoryId);
