@@ -7,6 +7,21 @@
     const accCategories = (catalog?.accessoryCategories && catalog.accessoryCategories.length > 0)
       ? catalog.accessoryCategories
       : ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
+
+    // Turkish case-insensitive category normalization (e.g. "Kılıf" and "KILIF" merge into Veri Merkezi's label)
+    const normCatKey = (s) => String(s || 'Diğer').trim().toLocaleLowerCase('tr-TR');
+    const canonicalCategoryMap = useMemo(() => {
+      const m = new Map();
+      accCategories.forEach((c) => {
+        const k = normCatKey(c);
+        if (!m.has(k)) m.set(k, c);
+      });
+      return m;
+    }, [accCategories]);
+    const canonicalCategory = (raw) => {
+      const k = normCatKey(raw);
+      return canonicalCategoryMap.get(k) || String(raw || 'Diğer').trim() || 'Diğer';
+    };
     const activeAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt), [accounts]);
     const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type !== 'merkez_kasa'), [activeAccounts]);
     const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
@@ -215,7 +230,7 @@
       return accessories.filter((a) => {
         if (onlyLow && a.stock > a.minStock) return false;
         if (platformFilter !== 'all' && a.devicePlatform !== platformFilter) return false;
-        if (categoryFilter !== 'all' && a.category !== categoryFilter) return false;
+        if (categoryFilter !== 'all' && normCatKey(a.category) !== normCatKey(categoryFilter)) return false;
         if (search.trim()) {
           const q = search.toLowerCase();
           const hay = `${a.name} ${a.barcode} ${a.category} ${a.deviceBrand} ${a.deviceModel}`.toLowerCase();
@@ -256,8 +271,8 @@
         g.totalPurchase += a.stock * a.purchasePrice;
         g.totalSale += a.stock * a.salePrice;
 
-        const cat = a.category || 'Diğer';
-        const catKey = `${key}|${cat}`;
+        const cat = canonicalCategory(a.category);
+        const catKey = `${key}|${normCatKey(cat)}`;
         if (!g.catMap.has(catKey)) {
           g.catMap.set(catKey, {
             key: catKey,
@@ -334,7 +349,7 @@
         customDeviceModel: '',
         barcode: a.barcode || '',
         name: a.name || '',
-        category: a.category || 'Diğer',
+        category: canonicalCategory(a.category),
         stock: Number(a.stock) || 0,
         minStock: Number(a.minStock) || 5,
         purchasePrice: Number(a.purchasePrice) || 0,
@@ -492,17 +507,25 @@
       const map = {};
       accessories.forEach((a) => {
         if (platformFilter !== 'all' && a.devicePlatform !== platformFilter) return;
-        const c = a.category || 'Diğer';
+        const c = canonicalCategory(a.category);
         map[c] = (map[c] || 0) + 1;
       });
       return map;
-    }, [accessories, platformFilter]);
+    }, [accessories, platformFilter, canonicalCategoryMap]);
 
     const allCategoryList = useMemo(() => {
-      const set = new Set(accCategories);
-      accessories.forEach((a) => { if (a.category) set.add(a.category); });
-      return Array.from(set);
-    }, [accCategories, accessories]);
+      const seen = new Map();
+      accCategories.forEach((c) => {
+        const k = normCatKey(c);
+        if (!seen.has(k)) seen.set(k, c);
+      });
+      accessories.forEach((a) => {
+        const c = canonicalCategory(a.category);
+        const k = normCatKey(c);
+        if (!seen.has(k)) seen.set(k, c);
+      });
+      return Array.from(seen.values());
+    }, [accCategories, accessories, canonicalCategoryMap]);
 
     const grandTotalItems = filtered.length;
     const grandTotalUnits = filtered.reduce((s, a) => s + a.stock, 0);
@@ -597,7 +620,7 @@
               className="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               <option value="all">Tüm Kategoriler</option>
-              {accCategories.map((c) => (
+              {allCategoryList.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>

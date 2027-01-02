@@ -304,17 +304,25 @@
     }, [accessories, soldDeviceObj]);
 
     const giftCategorySelectOptions = useMemo(() => {
-      const catSet = new Set(catalog?.accessoryCategories || []);
-      accessories.forEach((a) => { if (a.category) catSet.add(a.category); });
+      const seen = new Map();
+      const norm = (s) => String(s || '').trim().toLocaleLowerCase('tr-TR');
+      (catalog?.accessoryCategories || []).forEach((c) => {
+        const k = norm(c);
+        if (k && !seen.has(k)) seen.set(k, c);
+      });
+      accessories.forEach((a) => {
+        const k = norm(a.category);
+        if (k && !seen.has(k)) seen.set(k, a.category);
+      });
       return [
         { value: 'all', label: 'Tüm Aksesuar Kategorileri', searchKey: 'tumu hepsi' },
-        ...Array.from(catSet).map((c) => ({ value: c, label: c, searchKey: c })),
+        ...Array.from(seen.values()).map((c) => ({ value: c, label: c, searchKey: c })),
       ];
     }, [catalog, accessories]);
 
     const filteredGiftAccessories = useMemo(() => {
       return accessories.filter((a) => {
-        if (giftCategoryFilter !== 'all' && a.category !== giftCategoryFilter) return false;
+        if (giftCategoryFilter !== 'all' && String(a.category || '').trim().toLocaleLowerCase('tr-TR') !== String(giftCategoryFilter).trim().toLocaleLowerCase('tr-TR')) return false;
         const m = (a.deviceModel || '').toLowerCase();
         const isUniversal = a.devicePlatform === 'Evrensel' || m === 'tüm cihazlar' || m === 'tüm modeller';
         if (giftModelFilter === '__auto__' && soldDeviceObj) {
