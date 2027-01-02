@@ -8,7 +8,14 @@
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
 
-    const optionsKey = options.map((o) => `${o.value}|${o.label}|${o.searchKey || ''}`).join(';;');
+    // Always pin "+ Özel ... Gir..." options to the very TOP of the dropdown
+    const isCustomOpt = (o) => String(o?.value || '').startsWith('Özel ');
+    const orderedOptions = [
+      ...options.filter((o) => isCustomOpt(o)),
+      ...options.filter((o) => !isCustomOpt(o)),
+    ];
+
+    const optionsKey = orderedOptions.map((o) => `${o.value}|${o.label}|${o.searchKey || ''}`).join(';;');
 
     useEffect(() => {
       const el = selectRef.current;
@@ -26,7 +33,21 @@
           noResults: () => 'Sonuç bulunamadı',
           searching: () => 'Aranıyor...',
         },
+        templateResult: function (data) {
+          if (!data.id) return data.text;
+          if (data.element && data.element.getAttribute('data-always-show') === '1') {
+            const span = document.createElement('span');
+            span.className = 'font-bold text-brand-700';
+            span.textContent = data.text;
+            return span;
+          }
+          return data.text;
+        },
         matcher: function (params, data) {
+          // Always keep "+ Özel ... Gir..." visible even when search yields no matches
+          if (data.element && data.element.getAttribute('data-always-show') === '1') {
+            return data;
+          }
           if (!params.term || !params.term.trim()) return data;
           if (!data.text) return null;
           const term = params.term.toLowerCase().trim();
@@ -76,8 +97,13 @@
         className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
       >
         <option value="">{placeholder}</option>
-        {options.map((opt) => (
-          <option key={String(opt.value)} value={opt.value} data-search={opt.searchKey || ''}>
+        {orderedOptions.map((opt) => (
+          <option
+            key={String(opt.value)}
+            value={opt.value}
+            data-search={opt.searchKey || ''}
+            data-always-show={isCustomOpt(opt) ? '1' : '0'}
+          >
             {opt.label}
           </option>
         ))}
