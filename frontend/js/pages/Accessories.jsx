@@ -3,7 +3,7 @@
   const { formatTRY } = window.App.Utils;
   const { Icon, Spinner, Modal, ScanButton, Select2 } = window.App.Components;
 
-  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
+  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onDeleteAccessory, securityPin = '1234', onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const activeAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt), [accounts]);
     const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type === 'banka'), [activeAccounts]);
@@ -105,6 +105,45 @@
     const [addOpen, setAddOpen] = useState(false);
     const [editingAccessory, setEditingAccessory] = useState(null);
     const [applyFinanceOnEdit, setApplyFinanceOnEdit] = useState(false);
+    const [deletePinTarget, setDeletePinTarget] = useState(null);
+    const [deletePinInput, setDeletePinInput] = useState('');
+    const [deletePinError, setDeletePinError] = useState('');
+
+    const requestDeleteAccessory = async (a) => {
+      if (!onDeleteAccessory) return;
+      if (window.App.confirm) {
+        const ok = await window.App.confirm({
+          title: 'Aksesuarı Sil (Soft Delete)',
+          message: `"${a.name}" kaydını silmek istediğinize emin misiniz? Geçmiş satış ve cari kayıtları korunur.`,
+          confirmText: 'Devam Et (Şifre Gir)',
+          tone: 'rose',
+          details: [
+            { label: 'Aksesuar', value: `${a.name} (${a.category})` },
+            { label: 'Uyumlu Cihaz', value: `${a.deviceBrand} ${a.deviceModel}` },
+            { label: 'Barkod / Stok', value: `${a.barcode || '-'} • ${a.stock} adet` },
+          ],
+        });
+        if (!ok) return;
+      }
+      setDeletePinInput('');
+      setDeletePinError('');
+      setDeletePinTarget(a);
+    };
+
+    const handleConfirmDeletePin = (e) => {
+      e.preventDefault();
+      if (deletePinInput.trim() !== String(securityPin)) {
+        setDeletePinError('Hatalı şifre! Lütfen tekrar deneyin.');
+        return;
+      }
+      const target = deletePinTarget;
+      setDeletePinTarget(null);
+      setDeletePinInput('');
+      setDeletePinError('');
+      if (target && onDeleteAccessory) {
+        onDeleteAccessory(target.id);
+      }
+    };
     const [form, setForm] = useState({
       devicePlatform: 'iPhone',
       deviceBrand: 'Apple',
@@ -583,6 +622,16 @@
                                   >
                                     Düzenle
                                   </button>
+                                  {onDeleteAccessory && (
+                                    <button
+                                      type="button"
+                                      onClick={() => requestDeleteAccessory(a)}
+                                      className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                                      title="Aksesuarı Sil (Şifre Onaylı)"
+                                    >
+                                      Sil
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     disabled={a.stock <= 0}
@@ -625,6 +674,15 @@
                               >
                                 Düzenle
                               </button>
+                              {onDeleteAccessory && (
+                                <button
+                                  type="button"
+                                  onClick={() => requestDeleteAccessory(a)}
+                                  className="px-2 py-1 text-[11px] font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200"
+                                >
+                                  Sil
+                                </button>
+                              )}
                               <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">-</button>
                               <span className={`w-7 text-center text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
                               <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">+</button>
@@ -1118,6 +1176,51 @@
               <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700">Satışı Kaydet</button>
             </div>
           </form>
+        </Modal>
+
+        {/* PIN CONFIRMATION MODAL FOR ACCESSORY SOFT DELETE */}
+        <Modal
+          open={!!deletePinTarget}
+          onClose={() => setDeletePinTarget(null)}
+          dismissible={false}
+          size="md"
+          title="Aksesuar Silme Onayı (Şifre Gerekli)"
+          subtitle={deletePinTarget ? `${deletePinTarget.name} (${deletePinTarget.deviceBrand} ${deletePinTarget.deviceModel})` : ''}
+        >
+          {deletePinTarget && (
+            <form onSubmit={handleConfirmDeletePin} className="space-y-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                <strong>Soft Delete Koruması:</strong> Aksesuar stok listesinden kaldırılır; geçmiş satış ve cari kayıtları bozulmaz.
+              </div>
+              {deletePinError && (
+                <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-2 rounded-xl">
+                  ⚠ {deletePinError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  İşlem Güvenlik Şifresi * <span className="font-normal text-slate-400">(Varsayılan: 1234 — Ayarlar'dan değiştirilebilir)</span>
+                </label>
+                <input
+                  type="password"
+                  autoFocus
+                  required
+                  value={deletePinInput}
+                  onChange={(e) => { setDeletePinError(''); setDeletePinInput(e.target.value); }}
+                  placeholder="Şifrenizi girin..."
+                  className="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setDeletePinTarget(null)} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200">
+                  İptal
+                </button>
+                <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-rose-600 text-white hover:bg-rose-700">
+                  Şifreyi Onayla & Sil
+                </button>
+              </div>
+            </form>
+          )}
         </Modal>
       </div>
     );

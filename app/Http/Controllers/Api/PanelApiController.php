@@ -436,7 +436,7 @@ class PanelApiController extends Controller
 
             if (isset($payload['accessories']) && is_array($payload['accessories'])) {
                 $hasAccPurchaseCols = Schema::hasColumn('accessories', 'purchased_from_id');
-                $accUpdateCols = ['device_platform', 'device_brand', 'device_model', 'barcode', 'name', 'category', 'stock', 'min_stock', 'purchase_price', 'sale_price', 'updated_at'];
+                $accUpdateCols = ['device_platform', 'device_brand', 'device_model', 'barcode', 'name', 'category', 'stock', 'min_stock', 'purchase_price', 'sale_price', 'deleted_at', 'updated_at'];
                 if ($hasAccPurchaseCols) {
                     $accUpdateCols[] = 'purchased_from_id';
                     $accUpdateCols[] = 'purchase_payment_account_id';
@@ -454,6 +454,7 @@ class PanelApiController extends Controller
                         'min_stock' => (int) ($a['minStock'] ?? 5),
                         'purchase_price' => (float) ($a['purchasePrice'] ?? 0),
                         'sale_price' => (float) ($a['salePrice'] ?? 0),
+                        'deleted_at' => !empty($a['deletedAt']) ? date('Y-m-d H:i:s', strtotime((string) $a['deletedAt'])) : null,
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
@@ -644,7 +645,7 @@ class PanelApiController extends Controller
     private function syncTable(string $table, array $items, callable $mapper, array $updateCols): void
     {
         $rows = [];
-        $preserveExplicitDeletedAt = in_array($table, ['accounts', 'devices'], true);
+        $preserveExplicitDeletedAt = in_array($table, ['accounts', 'devices', 'accessories'], true);
 
         foreach ($items as $item) {
             $mapped = $mapper($item);

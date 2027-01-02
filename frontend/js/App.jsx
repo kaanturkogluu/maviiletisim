@@ -716,6 +716,20 @@
       showToast(`${updatedFields.name} güncellendi.`);
     };
 
+    const handleSoftDeleteAccessory = (accessoryId) => {
+      const target = accessories.find((a) => a.id === accessoryId && !a.deletedAt);
+      if (!target) return;
+      const nowIso = new Date().toISOString();
+      setAccessories((prev) => prev.map((a) => (a.id === accessoryId ? { ...a, deletedAt: nowIso } : a)));
+      addLog(
+        'Aksesuarlar',
+        'Aksesuar Silindi (Soft Delete)',
+        `${target.name} (${target.deviceBrand} ${target.deviceModel} • Barkod: ${target.barcode || '-'} • Stok: ${target.stock} adet) şifre onayıyla silindi.`,
+        { type: 'return' }
+      );
+      showToast(`${target.name} silindi (geçmiş satış kayıtları korundu).`);
+    };
+
     const handleAddCustomer = (cData) => {
       const created = { id: 'c-' + Date.now(), ...cData };
       setCustomers((prev) => [created, ...prev]);
@@ -1653,11 +1667,12 @@
 
     const activeAccounts = accounts.filter((a) => !a.deletedAt);
     const activeDevices = devices.filter((d) => !d.deletedAt);
+    const activeAccessories = accessories.filter((a) => !a.deletedAt);
 
     const counts = {
       phones: activeDevices.filter((d) => d.category === 'telefon' && d.status === 'Stokta').length,
       tablets: activeDevices.filter((d) => d.category === 'tablet' && d.status === 'Stokta').length,
-      accessories: accessories.length,
+      accessories: activeAccessories.length,
       sales: sales.length + accessorySales.filter((a) => !a.isGift).length,
       returns: returns.length,
       customers: customers.length,
@@ -1750,7 +1765,7 @@
         {activePage === 'dashboard' && (
           <Dashboard
             devices={activeDevices}
-            accessories={accessories}
+            accessories={activeAccessories}
             accessorySales={accessorySales}
             sales={sales}
             returns={returns}
@@ -1805,7 +1820,7 @@
 
         {activePage === 'accessories' && (
           <AccessoriesPage
-            accessories={accessories}
+            accessories={activeAccessories}
             accessorySales={accessorySales}
             customers={customers}
             accounts={accounts}
@@ -1814,6 +1829,8 @@
             onUpdateStock={handleUpdateAccessoryStock}
             onAddAccessory={handleAddAccessory}
             onEditAccessory={handleEditAccessory}
+            onDeleteAccessory={handleSoftDeleteAccessory}
+            securityPin={securityPin}
             onSellAccessory={handleSellAccessory}
             openSellTrigger={quickAccSaleTrigger}
             onConsumeTrigger={() => setQuickAccSaleTrigger(0)}
@@ -1825,7 +1842,7 @@
             sales={sales}
             accessorySales={accessorySales}
             devices={activeDevices}
-            accessories={accessories}
+            accessories={activeAccessories}
             returns={returns}
             customers={customers}
             accounts={accounts}
