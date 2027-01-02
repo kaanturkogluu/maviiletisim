@@ -364,6 +364,13 @@
       });
     }, [catalog, form.devicePlatform, selectedBrandObj]);
 
+    const ensureOpt = (opts, currentVal) => {
+      if (!currentVal || currentVal === '-' || String(currentVal).startsWith('Özel ')) return opts;
+      if (opts.some((o) => o.value === currentVal)) return opts;
+      return [{ value: currentVal, label: currentVal }, ...opts];
+    };
+    const editSyncKey = `${editingAccessory?.id || 'new'}-${addOpen ? 'open' : 'closed'}-${form.devicePlatform}-${form.deviceBrand}`;
+
     const handleSubmit = async (e) => {
       e.preventDefault();
       if (!form.name.trim()) return;
@@ -953,10 +960,11 @@
                       <Select2
                         required
                         value={form.deviceBrand}
+                        syncKey={`acc-brand-${editSyncKey}`}
                         onChange={(val) => setForm({ ...form, deviceBrand: val, deviceModel: val === 'Tüm Markalar' ? 'Tüm Modeller' : (val === 'Özel Marka...' ? 'Özel Model...' : '') })}
                         options={[
                           ...(form.devicePlatform === 'Android' ? [{ value: 'Tüm Markalar', label: 'Tüm Markalar (Android Geneli)' }] : []),
-                          ...availableBrands.map((b) => ({ value: b.name, label: b.name })),
+                          ...ensureOpt(availableBrands.map((b) => ({ value: b.name, label: b.name })), form.deviceBrand),
                           ...(form.devicePlatform !== 'iPhone' ? [{ value: 'Özel Marka...', label: '+ Özel Marka Gir...' }] : []),
                         ]}
                         placeholder="Marka seçiniz..."
@@ -968,10 +976,11 @@
                       <Select2
                         required
                         value={form.deviceModel}
+                        syncKey={`acc-model-${editSyncKey}`}
                         onChange={(val) => setForm({ ...form, deviceModel: val })}
                         options={[
                           { value: 'Tüm Modeller', label: `Tüm Modeller (${form.deviceBrand || form.devicePlatform})` },
-                          ...(form.deviceBrand === 'Tüm Markalar' ? [] : availableModels.map((m) => ({ value: m.name, label: m.name }))),
+                          ...ensureOpt(form.deviceBrand === 'Tüm Markalar' ? [] : availableModels.map((m) => ({ value: m.name, label: m.name })), form.deviceModel),
                           { value: 'Özel Model...', label: '+ Özel Model Gir...' },
                         ]}
                         placeholder={form.deviceBrand ? 'Model seçiniz...' : 'Önce marka seçin'}
@@ -1152,6 +1161,7 @@
                   <Select2
                     required={form.purchasePaymentAccountId === 'borc'}
                     value={form.purchasedFromId}
+                    syncKey={`acc-cust-${editSyncKey}-${customers.length}`}
                     onChange={(val) => setForm({ ...form, purchasedFromId: val })}
                     options={[
                       ...(form.purchasePaymentAccountId !== 'borc' ? [{ value: '', label: 'Seçilmedi / Belirtilmedi', searchKey: 'secilmedi bos' }] : []),
