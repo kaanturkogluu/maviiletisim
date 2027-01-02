@@ -354,19 +354,18 @@
         if (!isMerkez) {
           if (Array.isArray(s.cardPayments) && s.cardPayments.length > 0) {
             s.cardPayments.forEach((cp, idx) => {
-              const gross = Number(cp.amountTL) || 0;
+              const toAcc = Number(cp.amountTL) || 0;
               const comm = Math.max(0, Number(cp.commissionTL) || 0);
-              const netAmt = Math.max(0, Math.round((gross - comm) * 100) / 100);
-              if (cp.accountId === acc.id && gross > 0) {
+              if (cp.accountId === acc.id && toAcc > 0) {
                 items.push({
                   id: `sale-card-${s.id}-${idx}`,
                   date: s.date,
                   kind: 'satis',
                   kindLabel: 'Satış (Kart/POS)',
                   direction: 'in',
-                  amountTL: netAmt,
+                  amountTL: toAcc,
                   title: `${custName} — ${devLabel}`,
-                  detail: `${s.methodLabel || getSaleMethodLabel(s.method)}${comm > 0 ? ` • Çekilen: ${formatTRY(gross)} • Banka Komisyonu: -${formatTRY(comm)}` : ''}${s.note ? ` • ${s.note}` : ''}`,
+                  detail: `${s.methodLabel || getSaleMethodLabel(s.method)}${comm > 0 ? ` • Banka Komisyonu: ${formatTRY(comm)} (Karttan Çekilen: ${formatTRY(toAcc + comm)})` : ''}${s.note ? ` • ${s.note}` : ''}`,
                 });
               }
             });

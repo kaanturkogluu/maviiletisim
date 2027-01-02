@@ -1270,17 +1270,17 @@
         return [...tradeIns, ...updated];
       });
 
-      // Update Merkez Kasa + all used Bank/POS & Credit Card accounts (NET after bank commission!)
+      // Update Merkez Kasa + all used Bank/POS & Credit Card accounts
+      // (amountTL = exact amount entering our account; commissionTL is paid to bank on top & never enters our account)
       const cardSums = {};
       let totalCardCommissionTL = 0;
       if (Array.isArray(payload.cardPayments) && payload.cardPayments.length > 0) {
         payload.cardPayments.forEach((cp) => {
-          const gross = Number(cp.amountTL) || 0;
+          const toAcc = Number(cp.amountTL) || 0;
           const comm = Math.max(0, Number(cp.commissionTL) || 0);
-          const net = Math.max(0, Math.round((gross - comm) * 100) / 100);
           totalCardCommissionTL += comm;
-          if (cp.accountId && net > 0) {
-            cardSums[cp.accountId] = Math.round(((cardSums[cp.accountId] || 0) + net) * 100) / 100;
+          if (cp.accountId && toAcc > 0) {
+            cardSums[cp.accountId] = Math.round(((cardSums[cp.accountId] || 0) + toAcc) * 100) / 100;
           }
         });
       } else if (payload.cardAccountId && payload.cardAmountTL > 0) {
@@ -1303,8 +1303,8 @@
       addLog(
         'Satışlar',
         'Satış Oluşturuldu',
-        `${dev?.brand || ''} ${dev?.model || ''} (#${dev?.stockCode || ''}) → ${cust?.name || ''} | ${payload.methodLabel || getSaleMethodLabel(payload.method)} | ${formatTRY(payload.totalAmountTL)}${totalCardCommissionTL > 0 ? ` | Banka Komisyonu: -${formatTRY(totalCardCommissionTL)}` : ''}${resolvedGifts.length ? ` | HEDİYE: ${resolvedGifts.map((g) => `${g.name} ×${g.qty}`).join(', ')} (Stoktan & net kârdan -${formatTRY(totalGiftCostTL)})` : ''}`,
-        { type: 'sale', summary: `Ciro: +${formatTRY(payload.totalAmountTL)} • Net Kâr: +${formatTRY(payload.totalAmountTL - newSale.purchaseCostTL - totalCardCommissionTL)}` }
+        `${dev?.brand || ''} ${dev?.model || ''} (#${dev?.stockCode || ''}) → ${cust?.name || ''} | ${payload.methodLabel || getSaleMethodLabel(payload.method)} | ${formatTRY(payload.totalAmountTL)}${totalCardCommissionTL > 0 ? ` | Banka Komisyonu: ${formatTRY(totalCardCommissionTL)}` : ''}${resolvedGifts.length ? ` | HEDİYE: ${resolvedGifts.map((g) => `${g.name} ×${g.qty}`).join(', ')} (Stoktan & net kârdan -${formatTRY(totalGiftCostTL)})` : ''}`,
+        { type: 'sale', summary: `Ciro: +${formatTRY(payload.totalAmountTL)} • Net Kâr: +${formatTRY(payload.totalAmountTL - newSale.purchaseCostTL)}` }
       );
       showToast(`Satış kaydedildi (${formatTRY(payload.totalAmountTL)})`);
     };
@@ -1331,8 +1331,7 @@
         if (Array.isArray(oldSale.cardPayments) && oldSale.cardPayments.length > 0) {
           oldSale.cardPayments.forEach((cp) => {
             if (cp.accountId) {
-              const net = Math.max(0, (Number(cp.amountTL) || 0) - Math.max(0, Number(cp.commissionTL) || 0));
-              oldCards[cp.accountId] = Math.round(((oldCards[cp.accountId] || 0) + net) * 100) / 100;
+              oldCards[cp.accountId] = Math.round(((oldCards[cp.accountId] || 0) + (Number(cp.amountTL) || 0)) * 100) / 100;
             }
           });
         } else if (oldSale.cardAccountId && oldSale.cardAmountTL > 0) {
@@ -1343,8 +1342,7 @@
         if (Array.isArray(payload.cardPayments) && payload.cardPayments.length > 0) {
           payload.cardPayments.forEach((cp) => {
             if (cp.accountId) {
-              const net = Math.max(0, (Number(cp.amountTL) || 0) - Math.max(0, Number(cp.commissionTL) || 0));
-              newCards[cp.accountId] = Math.round(((newCards[cp.accountId] || 0) + net) * 100) / 100;
+              newCards[cp.accountId] = Math.round(((newCards[cp.accountId] || 0) + (Number(cp.amountTL) || 0)) * 100) / 100;
             }
           });
         } else if (payload.cardAccountId && payload.cardAmountTL > 0) {

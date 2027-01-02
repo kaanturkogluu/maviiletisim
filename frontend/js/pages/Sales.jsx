@@ -555,13 +555,13 @@
         cardAmountTL: totalCardTL,
         cardAccountId: primaryCard.accountId,
         cardPayments: cardItems.map((cp) => {
-          const gross = Number(cp.amountTL) || 0;
+          const toAccount = Number(cp.amountTL) || 0;
           const comm = Math.max(0, Number(cp.commissionTL) || 0);
           return {
             ...cp,
-            amountTL: gross,
+            amountTL: toAccount,
             commissionTL: comm,
-            netAmountTL: Math.max(0, Math.round((gross - comm) * 100) / 100),
+            chargedTotalTL: Math.round((toAccount + comm) * 100) / 100,
           };
         }),
         tradeInDevices,
@@ -1495,10 +1495,10 @@
 
                 {/* CARD / BANK POS LINES */}
                 {cardItems.map((card, idx) => {
-                  const gross = Number(card.amountTL) || 0;
+                  const toAccount = Number(card.amountTL) || 0;
                   const comm = Math.max(0, Number(card.commissionTL) || 0);
-                  const netToAcc = Math.max(0, Math.round((gross - comm) * 100) / 100);
-                  const cardInvalid = !card.accountId || !(gross > 0) || comm > gross;
+                  const totalCharged = Math.round((toAccount + comm) * 100) / 100;
+                  const cardInvalid = !card.accountId || !(toAccount > 0);
                   return (
                   <div key={card.uid} className={`rounded-xl p-3.5 space-y-2.5 border ${cardInvalid ? 'bg-rose-50/40 border-rose-300' : 'bg-emerald-50/50 border-emerald-200'}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1531,7 +1531,7 @@
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Çekilen Tutar (₺) *</label>
+                        <label className="block text-[11px] font-semibold text-emerald-800 mb-1">Hesaba Geçecek Tutar (₺) *</label>
                         <input
                           type="number"
                           required
@@ -1554,7 +1554,7 @@
                           onChange={(e) =>
                             setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, commissionTL: e.target.value } : x)))
                           }
-                          placeholder="0 (Opsiyonel)"
+                          placeholder="Örn: 2000 (Opsiyonel)"
                           className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-xl"
                         />
                       </div>
@@ -1562,12 +1562,12 @@
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-emerald-200/70">
                       <span className="text-emerald-800 font-medium">
                         {comm > 0
-                          ? `Banka Komisyonu (-${formatTRY(comm)}) hesabınıza geçmez; satış ve cihaz geçmişinde komisyon olarak görünür.`
+                          ? `Hesabınıza +${formatTRY(toAccount)} geçer; ${formatTRY(comm)} komisyon banka kesintisi olarak sadece geçmişte görünür.`
                           : '↑ Bu tutar seçtiğiniz banka/POS veya kredi kartı hesabına ARTI (+) olarak eklenecek.'}
                       </span>
-                      {gross > 0 && (
-                        <span className="font-extrabold text-emerald-900 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200">
-                          Hesaba Net Geçen: +{formatTRY(netToAcc)}
+                      {toAccount > 0 && comm > 0 && (
+                        <span className="font-extrabold text-amber-900 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200">
+                          Karttan Çekilen: {formatTRY(totalCharged)} ({formatTRY(toAccount)} + {formatTRY(comm)} komisyon)
                         </span>
                       )}
                     </div>
@@ -2027,9 +2027,9 @@
 
                     {/* Kart / POS Kalemleri */}
                     {cardRows.map((card, idx) => {
-                      const gross = Number(card.amountTL) || 0;
+                      const toAccount = Number(card.amountTL) || 0;
                       const comm = Math.max(0, Number(card.commissionTL) || 0);
-                      const netAcc = Math.max(0, Math.round((gross - comm) * 100) / 100);
+                      const totalCharged = Math.round((toAccount + comm) * 100) / 100;
                       return (
                         <div key={`k-${idx}`} className="bg-brand-50/50 border border-brand-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                           <div>
@@ -2040,20 +2040,20 @@
                               <span className="font-bold text-slate-900">{getAccountName(card.accountId)}</span>
                               {comm > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
-                                  Banka Komisyonu: -{formatTRY(comm)}
+                                  Komisyon: {formatTRY(comm)}
                                 </span>
                               )}
                             </div>
                             <div className="text-slate-600 mt-1">
                               {comm > 0
-                                ? `Müşteriden çekilen: ${formatTRY(gross)} • Banka komisyonu: -${formatTRY(comm)} • Hesabımıza net geçen: ${formatTRY(netAcc)}`
+                                ? `Hesaba geçen: ${formatTRY(toAccount)} • Banka komisyonu: ${formatTRY(comm)} (Karttan toplam çekilen: ${formatTRY(totalCharged)})`
                                 : 'Banka / POS veya kredi kartından çekim yapıldı'}
                             </div>
                           </div>
                           <div className="text-right shrink-0">
-                            <div className="text-base font-extrabold text-brand-700">{formatTRY(gross)}</div>
+                            <div className="text-base font-extrabold text-brand-700">{formatTRY(toAccount)}</div>
                             {comm > 0 && (
-                              <div className="text-[11px] font-bold text-emerald-700">Net: +{formatTRY(netAcc)}</div>
+                              <div className="text-[11px] font-bold text-amber-800">+{formatTRY(comm)} komisyon</div>
                             )}
                           </div>
                         </div>
