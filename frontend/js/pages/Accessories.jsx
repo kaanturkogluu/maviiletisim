@@ -4,7 +4,9 @@
   const { Icon, Spinner, Modal, ScanButton, Select2 } = window.App.Components;
 
   function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onDeleteAccessory, onQuickAddCustomer, securityPin = '1234', onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
-    const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
+    const accCategories = (catalog?.accessoryCategories && catalog.accessoryCategories.length > 0)
+      ? catalog.accessoryCategories
+      : ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const activeAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt), [accounts]);
     const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type !== 'merkez_kasa'), [activeAccounts]);
     const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
@@ -200,7 +202,7 @@
       customDeviceModel: '',
       barcode: '',
       name: '',
-      category: 'Kılıf',
+      category: accCategories[0] || 'Diğer',
       stock: 10,
       minStock: 5,
       purchasePrice: 0,
@@ -299,7 +301,7 @@
       setOpenCatGroups(nextCats);
     };
 
-    const openAddForDevice = (platform = 'iPhone', brand = 'Apple', model = '', defaultCategory = 'Kılıf') => {
+    const openAddForDevice = (platform = 'iPhone', brand = 'Apple', model = '', defaultCategory = '') => {
       setEditingAccessory(null);
       setApplyFinanceOnEdit(false);
       setForm({
@@ -310,7 +312,7 @@
         customDeviceModel: '',
         barcode: '',
         name: '',
-        category: defaultCategory || 'Kılıf',
+        category: defaultCategory || accCategories[0] || 'Diğer',
         stock: 10,
         minStock: 5,
         purchasePrice: 0,
@@ -1021,6 +1023,9 @@
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
                 >
+                  {form.category && !accCategories.includes(form.category) && (
+                    <option value={form.category}>{form.category} (Mevcut)</option>
+                  )}
                   {accCategories.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
