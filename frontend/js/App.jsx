@@ -572,9 +572,74 @@
     };
 
     const handleAddAccessory = (acc) => {
+      const qty = Number(acc.stock) || 0;
+      const unitBuy = Number(acc.purchasePrice) || 0;
+      const totalBuyTL = Math.round(qty * unitBuy * 100) / 100;
+      const payAccId = acc.purchasePaymentAccountId || '';
+      const cust = customers.find((c) => c.id === acc.purchasedFromId);
+      const nowIso = new Date().toISOString();
+
       setAccessories((prev) => [acc, ...prev]);
-      addLog('Aksesuarlar', 'Aksesuar Eklendi', `${acc.name} (${acc.stock} adet)`);
-      showToast(`${acc.name} eklendi.`);
+
+      if (totalBuyTL > 0 && payAccId === 'borc' && acc.purchasedFromId) {
+        setDebtPayments((prev) => [
+          {
+            id: 'dp-acc-' + Date.now(),
+            date: nowIso,
+            customerId: acc.purchasedFromId,
+            accountId: 'manual_debt',
+            amountTL: -totalBuyTL,
+            note: `Aksesuar Alımı: ${acc.name} (×${qty} adet)`,
+          },
+          ...prev,
+        ]);
+        addLog(
+          'Aksesuarlar',
+          'Aksesuar Alındı (Cari Borç)',
+          `${acc.name} (×${qty} adet) | Kimden: ${cust?.name || '-'} | Toplam: ${formatTRY(totalBuyTL)} (Müşteriye Borç Yazıldı)`,
+          { type: 'create' }
+        );
+        showToast(`${acc.name} eklendi — ${cust?.name || 'Müşteri'} carisine ${formatTRY(totalBuyTL)} borç yazıldı.`);
+      } else if (totalBuyTL > 0 && payAccId && payAccId !== 'mevcut_stok' && payAccId !== 'borc') {
+        const payAcc = accounts.find((a) => a.id === payAccId);
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === payAccId
+              ? {
+                  ...a,
+                  balance: Math.round((Number(a.balance || 0) - totalBuyTL) * 100) / 100,
+                  monthOut: Math.round((Number(a.monthOut || 0) + totalBuyTL) * 100) / 100,
+                }
+              : a
+          )
+        );
+        setExpenses((prev) => [
+          {
+            id: 'exp-acc-' + Date.now(),
+            date: nowIso,
+            expenseType: 'Aksesuar Alımı',
+            accountId: payAccId,
+            amountTL: totalBuyTL,
+            note: `${cust ? `${cust.name} — ` : ''}${acc.name} (×${qty} adet)`,
+          },
+          ...prev,
+        ]);
+        addLog(
+          'Aksesuarlar',
+          'Aksesuar Alındı',
+          `${acc.name} (×${qty} adet) | Kimden: ${cust?.name || '-'} | Ödeme: ${payAcc?.name || '-'} (-${formatTRY(totalBuyTL)})`,
+          { type: 'create' }
+        );
+        showToast(`${acc.name} eklendi — ${payAcc?.name || 'Hesap'} bakiyesinden -${formatTRY(totalBuyTL)} düşüldü.`);
+      } else {
+        addLog(
+          'Aksesuarlar',
+          'Aksesuar Eklendi',
+          `${acc.name} (${qty} adet)${cust ? ` | Kimden: ${cust.name}` : ''}${payAccId === 'mevcut_stok' ? ' | Açılış Stoğu' : ''}`,
+          { type: 'create' }
+        );
+        showToast(`${acc.name} eklendi.`);
+      }
     };
 
     const handleAddCustomer = (cData) => {
@@ -1715,6 +1780,7 @@
           <CustomersPage
             customers={customers}
             devices={activeDevices}
+            accessories={accessories}
             sales={sales}
             returns={returns}
             debtPayments={debtPayments}

@@ -167,6 +167,8 @@ class PanelApiController extends Controller
             'minStock' => (int) $r->min_stock,
             'purchasePrice' => (float) $r->purchase_price,
             'salePrice' => (float) $r->sale_price,
+            'purchasedFromId' => $r->purchased_from_id ?? '',
+            'purchasePaymentAccountId' => $r->purchase_payment_account_id ?? '',
         ])->values();
 
         $sales = DB::table('sales')->whereNull('deleted_at')->orderByDesc('date')->get()->map(fn ($r) => [
@@ -443,9 +445,11 @@ class PanelApiController extends Controller
                     'min_stock' => (int) ($a['minStock'] ?? 5),
                     'purchase_price' => (float) ($a['purchasePrice'] ?? 0),
                     'sale_price' => (float) ($a['salePrice'] ?? 0),
+                    'purchased_from_id' => (string) ($a['purchasedFromId'] ?? ''),
+                    'purchase_payment_account_id' => (string) ($a['purchasePaymentAccountId'] ?? ''),
                     'created_at' => $now,
                     'updated_at' => $now,
-                ], ['device_platform', 'device_brand', 'device_model', 'barcode', 'name', 'category', 'stock', 'min_stock', 'purchase_price', 'sale_price', 'updated_at']);
+                ], ['device_platform', 'device_brand', 'device_model', 'barcode', 'name', 'category', 'stock', 'min_stock', 'purchase_price', 'sale_price', 'purchased_from_id', 'purchase_payment_account_id', 'updated_at']);
             }
 
             if (isset($payload['sales']) && is_array($payload['sales'])) {

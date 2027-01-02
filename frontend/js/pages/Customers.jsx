@@ -3,7 +3,7 @@
   const { formatTRY, formatDateTR, formatDateTimeTR, formatCurrencyDetail, getSaleMethodLabel, formatPhoneTR, normalizePhoneDigits, normalizeTcNo, findCustomerByPhone } = window.App.Utils;
   const { Icon, Spinner, Modal, Pagination } = window.App.Components;
 
-  function CustomersPage({ customers, devices, sales, returns, debtPayments = [], accounts = [], onAddCustomer, onEditCustomer, onPayCustomerDebt, onAddCustomerDebt }) {
+  function CustomersPage({ customers, devices, accessories = [], sales, returns, debtPayments = [], accounts = [], onAddCustomer, onEditCustomer, onPayCustomerDebt, onAddCustomerDebt }) {
     const [search, setSearch] = useState('');
     const [searchLoading, setSearchLoading] = useState(false);
     const [typeFilter, setTypeFilter] = useState('all'); // all | Bireysel | Esnaf / Toptancı
@@ -54,6 +54,17 @@
         arr.push(d);
       }
 
+      const accessoriesByCust = new Map();
+      const accArr = accessories || [];
+      for (let i = 0; i < accArr.length; i++) {
+        const a = accArr[i];
+        const cid = a.purchasedFromId;
+        if (!cid) continue;
+        let arr = accessoriesByCust.get(cid);
+        if (!arr) { arr = []; accessoriesByCust.set(cid, arr); }
+        arr.push(a);
+      }
+
       const returnsByCust = new Map();
       const retArr = returns || [];
       for (let i = 0; i < retArr.length; i++) {
@@ -79,6 +90,7 @@
       return customers.map((c) => {
         const boughtList = salesByCust.get(c.id) || [];
         const soldToUsList = devicesByCust.get(c.id) || [];
+        const soldAccessoriesList = accessoriesByCust.get(c.id) || [];
         const returnList = returnsByCust.get(c.id) || [];
         const customerDebtPayments = dpByCust.get(c.id) || [];
 
@@ -105,6 +117,7 @@
           debtToCustomerTL: computedDebtTL,
           boughtList,
           soldToUsList,
+          soldAccessoriesList,
           returnList,
           customerDebtPayments,
           totalBoughtTL,
@@ -112,7 +125,7 @@
           totalVolumeTL: totalBoughtTL + totalSoldToUsTL,
         };
       });
-    }, [customers, devices, sales, returns, debtPayments]);
+    }, [customers, devices, accessories, sales, returns, debtPayments]);
 
     const filtered = useMemo(() => {
       return enrichedCustomers.filter((c) => {
@@ -545,6 +558,32 @@
                   </div>
                 )}
               </div>
+
+              {/* Bize Sattığı Aksesuarlar */}
+              {activeDetail.soldAccessoriesList && activeDetail.soldAccessoriesList.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase text-indigo-700 mb-2">Bize Sattığı Aksesuarlar ({activeDetail.soldAccessoriesList.length})</h4>
+                  <div className="space-y-2">
+                    {activeDetail.soldAccessoriesList.map((a) => (
+                      <div key={a.id} className="p-3 rounded-xl border border-indigo-200 bg-indigo-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <div className="font-bold text-slate-900 text-sm">{a.name} ({a.category})</div>
+                          <div className="text-slate-600 mt-0.5">
+                            Uyumlu: {a.deviceBrand} {a.deviceModel} • Stok: {a.stock} adet • Birim Alış: {formatTRY(a.purchasePrice)}
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full font-bold self-start sm:self-center border ${
+                          a.purchasePaymentAccountId === 'borc'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-white text-slate-700 border-slate-200'
+                        }`}>
+                          {a.purchasePaymentAccountId === 'borc' ? 'Cari Borç' : a.purchasePaymentAccountId === 'mevcut_stok' ? 'Açılış Stoğu' : 'Hesaptan Ödendi'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Borç & Ödeme Hareketleri */}
               {activeDetail.customerDebtPayments && activeDetail.customerDebtPayments.length > 0 && (
