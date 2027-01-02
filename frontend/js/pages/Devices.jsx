@@ -336,7 +336,14 @@
       if (Array.isArray(s.cardPayments) && s.cardPayments.length > 0) {
         const parts = s.cardPayments
           .filter((cp) => Number(cp.amountTL) > 0)
-          .map((cp) => `${getAccountName(cp.accountId)}: ${formatTRY(cp.amountTL)}`);
+          .map((cp) => {
+            const gross = Number(cp.amountTL) || 0;
+            const comm = Math.max(0, Number(cp.commissionTL) || 0);
+            const net = Math.max(0, Math.round((gross - comm) * 100) / 100);
+            return comm > 0
+              ? `${getAccountName(cp.accountId)}: ${formatTRY(gross)} (Komisyon: -${formatTRY(comm)} • Net: ${formatTRY(net)})`
+              : `${getAccountName(cp.accountId)}: ${formatTRY(gross)}`;
+          });
         return parts.length > 0 ? ` • Kart: ${parts.join(', ')}` : '';
       }
       if (s.cardAmountTL > 0) {

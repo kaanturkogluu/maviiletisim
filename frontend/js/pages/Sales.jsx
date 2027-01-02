@@ -58,6 +58,7 @@
       uid: 'card-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       accountId: defaultAccountId,
       amountTL: '',
+      commissionTL: '',
     };
   }
 
@@ -189,8 +190,15 @@
           : []
       );
       setCardItems(
-        sale.cardAmountTL > 0
-          ? [{ uid: 'card-edit-1', accountId: sale.cardAccountId || bankAccounts[0]?.id || '', amountTL: sale.cardAmountTL }]
+        Array.isArray(sale.cardPayments) && sale.cardPayments.length > 0
+          ? sale.cardPayments.map((cp, idx) => ({
+              uid: `card-edit-${idx}`,
+              accountId: cp.accountId || bankAccounts[0]?.id || '',
+              amountTL: cp.amountTL || '',
+              commissionTL: cp.commissionTL || '',
+            }))
+          : sale.cardAmountTL > 0
+          ? [{ uid: 'card-edit-1', accountId: sale.cardAccountId || bankAccounts[0]?.id || '', amountTL: sale.cardAmountTL, commissionTL: '' }]
           : []
       );
       setGiftItems(
@@ -546,7 +554,16 @@
         cashPayments: cashItems,
         cardAmountTL: totalCardTL,
         cardAccountId: primaryCard.accountId,
-        cardPayments: cardItems,
+        cardPayments: cardItems.map((cp) => {
+          const gross = Number(cp.amountTL) || 0;
+          const comm = Math.max(0, Number(cp.commissionTL) || 0);
+          return {
+            ...cp,
+            amountTL: gross,
+            commissionTL: comm,
+            netAmountTL: Math.max(0, Math.round((gross - comm) * 100) / 100),
+          };
+        }),
         tradeInDevices,
         giftAccessories: giftItems.filter((g) => g.accessoryId && Number(g.qty) > 0),
         note: note.trim(),
@@ -1478,9 +1495,12 @@
 
                 {/* CARD / BANK POS LINES */}
                 {cardItems.map((card, idx) => {
-                  const cardInvalid = !card.accountId || !(Number(card.amountTL) > 0);
+                  const gross = Number(card.amountTL) || 0;
+                  const comm = Math.max(0, Number(card.commissionTL) || 0);
+                  const netToAcc = Math.max(0, Math.round((gross - comm) * 100) / 100);
+                  const cardInvalid = !card.accountId || !(gross > 0) || comm > gross;
                   return (
-                  <div key={card.uid} className={`rounded-xl p-3.5 space-y-2 border ${cardInvalid ? 'bg-rose-50/40 border-rose-300' : 'bg-emerald-50/50 border-emerald-200'}`}>
+                  <div key={card.uid} className={`rounded-xl p-3.5 space-y-2.5 border ${cardInvalid ? 'bg-rose-50/40 border-rose-300' : 'bg-emerald-50/50 border-emerald-200'}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-emerald-900">{idx + 1}. Kart / POS — Para Hangi Hesaba GİRECEK? *</span>
@@ -1496,31 +1516,60 @@
                         Kaldır
                       </button>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <Select2
-                        required
-                        value={card.accountId}
-                        onChange={(val) =>
-                          setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, accountId: val } : x)))
-                        }
-                        options={bankCardSelectOptions}
-                        placeholder="Paranın gireceği Banka / POS hesabını seçin..."
-                        searchPlaceholder="Banka veya kart ara..."
-                      />
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        value={card.amountTL}
-                        onChange={(e) =>
-                          setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, amountTL: e.target.value } : x)))
-                        }
-                        placeholder="Hesaba girecek tutar (₺) *"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Banka / Kredi Kartı *</label>
+                        <Select2
+                          required
+                          value={card.accountId}
+                          onChange={(val) =>
+                            setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, accountId: val } : x)))
+                          }
+                          options={bankCardSelectOptions}
+                          placeholder="Hesap seçin..."
+                          searchPlaceholder="Banka veya kart ara..."
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Çekilen Tutar (₺) *</label>
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          value={card.amountTL}
+                          onChange={(e) =>
+                            setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, amountTL: e.target.value } : x)))
+                          }
+                          placeholder="Örn: 30000"
+                          className="w-full px-3 py-2 text-sm font-bold bg-white border border-slate-300 rounded-xl"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-amber-800 mb-1">Kart Komisyonu (₺ — Banka)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={card.commissionTL || ''}
+                          onChange={(e) =>
+                            setCardItems((prev) => prev.map((x) => (x.uid === card.uid ? { ...x, commissionTL: e.target.value } : x)))
+                          }
+                          placeholder="0 (Opsiyonel)"
+                          className="w-full px-3 py-2 text-sm bg-white border border-amber-300 rounded-xl"
+                        />
+                      </div>
                     </div>
-                    <div className="text-[11px] text-emerald-800 font-medium">
-                      ↑ Müşteriye satış yaptığımız için bu tutar seçtiğiniz banka/POS hesabına ARTI (+) olarak eklenecek.
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-emerald-200/70">
+                      <span className="text-emerald-800 font-medium">
+                        {comm > 0
+                          ? `Banka Komisyonu (-${formatTRY(comm)}) hesabınıza geçmez; satış ve cihaz geçmişinde komisyon olarak görünür.`
+                          : '↑ Bu tutar seçtiğiniz banka/POS veya kredi kartı hesabına ARTI (+) olarak eklenecek.'}
+                      </span>
+                      {gross > 0 && (
+                        <span className="font-extrabold text-emerald-900 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200">
+                          Hesaba Net Geçen: +{formatTRY(netToAcc)}
+                        </span>
+                      )}
                     </div>
                   </div>
                   );
@@ -1977,20 +2026,39 @@
                     ))}
 
                     {/* Kart / POS Kalemleri */}
-                    {cardRows.map((card, idx) => (
-                      <div key={`k-${idx}`} className="bg-brand-50/50 border border-brand-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white font-bold text-[10px]">
-                              {cardRows.length > 1 ? `${idx + 1}. Kart / POS` : 'Kart / POS'}
-                            </span>
-                            <span className="font-bold text-slate-900">{getAccountName(card.accountId)}</span>
+                    {cardRows.map((card, idx) => {
+                      const gross = Number(card.amountTL) || 0;
+                      const comm = Math.max(0, Number(card.commissionTL) || 0);
+                      const netAcc = Math.max(0, Math.round((gross - comm) * 100) / 100);
+                      return (
+                        <div key={`k-${idx}`} className="bg-brand-50/50 border border-brand-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-full bg-brand-600 text-white font-bold text-[10px]">
+                                {cardRows.length > 1 ? `${idx + 1}. Kart / POS` : 'Kart / POS'}
+                              </span>
+                              <span className="font-bold text-slate-900">{getAccountName(card.accountId)}</span>
+                              {comm > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">
+                                  Banka Komisyonu: -{formatTRY(comm)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-slate-600 mt-1">
+                              {comm > 0
+                                ? `Müşteriden çekilen: ${formatTRY(gross)} • Banka komisyonu: -${formatTRY(comm)} • Hesabımıza net geçen: ${formatTRY(netAcc)}`
+                                : 'Banka / POS veya kredi kartından çekim yapıldı'}
+                            </div>
                           </div>
-                          <div className="text-slate-600 mt-1">Banka / POS kartından çekim yapıldı</div>
+                          <div className="text-right shrink-0">
+                            <div className="text-base font-extrabold text-brand-700">{formatTRY(gross)}</div>
+                            {comm > 0 && (
+                              <div className="text-[11px] font-bold text-emerald-700">Net: +{formatTRY(netAcc)}</div>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-base font-extrabold text-brand-700 shrink-0">{formatTRY(card.amountTL)}</div>
-                      </div>
-                    ))}
+                      );
+                    })}
 
                     {/* Takas Alınan Cihazlar (TÜM ÖZELLİKLERİYLE) */}
                     {tradeRows.map((t, idx) => (
