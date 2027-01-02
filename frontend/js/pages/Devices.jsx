@@ -181,12 +181,15 @@
     const makeEmptyForm = () => ({
       platform: 'Android',
       brand: '',
+      customBrand: '',
       model: '',
       customModel: '',
       color: '',
       customColor: '',
       ram: '',
+      customRam: '',
       storage: '',
+      customStorage: '',
       stockCodeManual: '',
       imei: '',
       imei2: '',
@@ -228,12 +231,15 @@
       setForm({
         platform: d.platform || 'iPhone',
         brand: d.brand || '',
+        customBrand: '',
         model: d.model || '',
         customModel: '',
         color: d.color === '-' ? '' : (d.color || ''),
         customColor: '',
         ram: d.ram || '',
+        customRam: '',
         storage: d.storage === '-' ? '' : (d.storage || ''),
+        customStorage: '',
         stockCodeManual: d.stockCode || '',
         imei: d.imei === '-' ? '' : (d.imei || ''),
         imei2: d.imei2 || '',
@@ -418,9 +424,13 @@
 
     const handleSubmit = async (e) => {
       e.preventDefault();
+      const finalBrand = form.platform === 'iPhone'
+        ? 'Apple'
+        : (form.brand === 'Özel Marka...' ? form.customBrand.trim() : form.brand.trim());
       const finalModel = form.model === 'Özel Model...' ? form.customModel.trim() : form.model.trim();
       const finalColor = form.color === 'Özel Renk...' ? form.customColor.trim() : form.color.trim();
-      const finalBrand = form.platform === 'iPhone' ? 'Apple' : form.brand.trim();
+      const finalRam = form.ram === 'Özel RAM...' ? form.customRam.trim() : form.ram.trim();
+      const finalStorage = form.storage === 'Özel Hafıza...' ? form.customStorage.trim() : form.storage.trim();
       const isDevir = form.purchasePaymentAccountId === 'devir';
       if (!finalBrand || !finalModel || !effectiveStockCode || (!isDevir && !form.purchasedFromId)) return;
 
@@ -454,8 +464,8 @@
         platform: form.platform,
         brand: finalBrand,
         model: finalModel,
-        ram: form.ram || '',
-        storage: form.storage || '-',
+        ram: finalRam || '',
+        storage: finalStorage || '-',
         color: finalColor || '-',
         imei: isPhone ? (form.imei.trim() || '-') : '',
         imei2: isPhone ? form.imei2.trim() : '',
@@ -1230,8 +1240,11 @@
                     required
                     value={form.brand}
                     syncKey={`brand-${editSyncKey}`}
-                    onChange={(val) => setForm({ ...form, brand: val, model: '', customModel: '' })}
-                    options={ensureOpt(availableBrands.map((b) => ({ value: b.name, label: b.name })), form.brand)}
+                    onChange={(val) => setForm({ ...form, brand: val, model: val === 'Özel Marka...' ? 'Özel Model...' : '', customModel: '' })}
+                    options={[
+                      ...ensureOpt(availableBrands.map((b) => ({ value: b.name, label: b.name })), form.brand),
+                      ...(form.platform !== 'iPhone' ? [{ value: 'Özel Marka...', label: '+ Özel Marka Gir...' }] : []),
+                    ]}
                     placeholder="Seçiniz"
                     searchPlaceholder="Marka ara..."
                   />
@@ -1249,7 +1262,7 @@
                     onChange={(val) => setForm({ ...form, model: val })}
                     options={[
                       ...ensureOpt(availableModels.map((m) => ({ value: m.name, label: m.name })), form.model),
-                      { value: 'Özel Model...', label: 'Özel Model...' },
+                      { value: 'Özel Model...', label: '+ Özel Model Gir...' },
                     ]}
                     placeholder={form.brand ? 'Seçiniz' : 'Önce marka seçin'}
                     searchPlaceholder="Model ara..."
@@ -1265,7 +1278,7 @@
                     onChange={(val) => setForm({ ...form, color: val })}
                     options={[
                       ...ensureOpt(availableColors.map((c) => ({ value: c, label: c })), form.color),
-                      { value: 'Özel Renk...', label: 'Özel Renk...' },
+                      { value: 'Özel Renk...', label: '+ Özel Renk Gir...' },
                     ]}
                     placeholder="Seçiniz"
                     searchPlaceholder="Renk ara..."
@@ -1279,7 +1292,10 @@
                     value={form.ram}
                     syncKey={`ram-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, ram: val })}
-                    options={ensureOpt(availableRams.map((r) => ({ value: r, label: r })), form.ram)}
+                    options={[
+                      ...ensureOpt(availableRams.map((r) => ({ value: r, label: r })), form.ram),
+                      { value: 'Özel RAM...', label: '+ Özel RAM Gir...' },
+                    ]}
                     placeholder="Seçiniz"
                     searchPlaceholder="RAM ara..."
                   />
@@ -1292,34 +1308,70 @@
                     value={form.storage}
                     syncKey={`storage-${editSyncKey}`}
                     onChange={(val) => setForm({ ...form, storage: val })}
-                    options={ensureOpt(availableStorages.map((s) => ({ value: s, label: s })), form.storage)}
+                    options={[
+                      ...ensureOpt(availableStorages.map((s) => ({ value: s, label: s })), form.storage),
+                      { value: 'Özel Hafıza...', label: '+ Özel Hafıza Gir...' },
+                    ]}
                     placeholder="Seçiniz"
                     searchPlaceholder="Depolama ara..."
                   />
                 </div>
               </div>
 
-              {(form.model === 'Özel Model...' || form.color === 'Özel Renk...') && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  {form.model === 'Özel Model...' && (
-                    <input
-                      type="text"
-                      required
-                      value={form.customModel}
-                      onChange={(e) => setForm({ ...form, customModel: e.target.value })}
-                      placeholder="Özel model adını yazın..."
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
-                    />
-                  )}
-                  {form.color === 'Özel Renk...' && (
-                    <input
-                      type="text"
-                      value={form.customColor}
-                      onChange={(e) => setForm({ ...form, customColor: e.target.value })}
-                      placeholder="Özel renk adını yazın..."
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
-                    />
-                  )}
+              {(form.brand === 'Özel Marka...' || form.model === 'Özel Model...' || form.color === 'Özel Renk...' || form.ram === 'Özel RAM...' || form.storage === 'Özel Hafıza...') && (
+                <div className="bg-white/80 border border-brand-200 rounded-xl p-3 space-y-2">
+                  <div className="text-[11px] font-semibold text-brand-800">
+                    Özel girilen değerler kaydedildiğinde otomatik olarak Veri Merkezi'ne eklenir ve sonraki işlemlerde listede görünür.
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {form.brand === 'Özel Marka...' && (
+                      <input
+                        type="text"
+                        required
+                        value={form.customBrand}
+                        onChange={(e) => setForm({ ...form, customBrand: e.target.value })}
+                        placeholder="Özel marka adı (Örn: Nothing) *"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                      />
+                    )}
+                    {form.model === 'Özel Model...' && (
+                      <input
+                        type="text"
+                        required
+                        value={form.customModel}
+                        onChange={(e) => setForm({ ...form, customModel: e.target.value })}
+                        placeholder="Özel model adı (Örn: Phone 3a) *"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                      />
+                    )}
+                    {form.color === 'Özel Renk...' && (
+                      <input
+                        type="text"
+                        value={form.customColor}
+                        onChange={(e) => setForm({ ...form, customColor: e.target.value })}
+                        placeholder="Özel renk adı (Örn: Çöl Titanyum)"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                      />
+                    )}
+                    {form.ram === 'Özel RAM...' && (
+                      <input
+                        type="text"
+                        value={form.customRam}
+                        onChange={(e) => setForm({ ...form, customRam: e.target.value })}
+                        placeholder="Özel RAM (Örn: 24 GB)"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                      />
+                    )}
+                    {form.storage === 'Özel Hafıza...' && (
+                      <input
+                        type="text"
+                        value={form.customStorage}
+                        onChange={(e) => setForm({ ...form, customStorage: e.target.value })}
+                        placeholder="Özel hafıza (Örn: 2 TB)"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl"
+                      />
+                    )}
+                  </div>
                 </div>
               )}
 

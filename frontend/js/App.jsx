@@ -339,7 +339,85 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    const ensureCatalogItems = ({ platform = 'Android', category = 'telefon', brand = '', model = '', color = '', ram = '', storage = '' }) => {
+      const skipSet = new Set(['', '-', 'evrensel', 'tüm markalar', 'tüm modeller', 'tüm cihazlar', 'diğer', 'genel']);
+      const clean = (v) => String(v || '').trim();
+      const bName = clean(brand);
+      const mName = clean(model);
+      const cName = clean(color);
+      const rName = clean(ram);
+      const sName = clean(storage);
+
+      setCatalog((prev) => {
+        let changed = false;
+        let nextBrands = prev.brands || [];
+        let nextModels = prev.models || [];
+        let nextColors = prev.colors || [];
+        let nextRams = prev.rams || [];
+        let nextStorages = prev.storages || [];
+
+        let resolvedBrandId = '';
+        if (bName && !skipSet.has(bName.toLowerCase())) {
+          const existingBrand = nextBrands.find(
+            (b) => b.name.toLowerCase() === bName.toLowerCase() && b.platform === platform
+          );
+          if (existingBrand) {
+            resolvedBrandId = existingBrand.id;
+          } else {
+            resolvedBrandId = 'b-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
+            nextBrands = [...nextBrands, { id: resolvedBrandId, name: bName, platform }];
+            changed = true;
+          }
+        }
+
+        if (mName && !skipSet.has(mName.toLowerCase()) && resolvedBrandId) {
+          const existingModel = nextModels.find(
+            (m) => m.name.toLowerCase() === mName.toLowerCase() && m.brandId === resolvedBrandId && m.platform === platform
+          );
+          if (!existingModel) {
+            nextModels = [
+              { id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5), name: mName, brandId: resolvedBrandId, platform, category: category || 'telefon' },
+              ...nextModels,
+            ];
+            changed = true;
+          }
+        }
+
+        if (cName && !skipSet.has(cName.toLowerCase()) && !nextColors.some((x) => x.toLowerCase() === cName.toLowerCase())) {
+          nextColors = [...nextColors, cName];
+          changed = true;
+        }
+        if (rName && !skipSet.has(rName.toLowerCase()) && !nextRams.some((x) => x.toLowerCase() === rName.toLowerCase())) {
+          nextRams = [...nextRams, rName];
+          changed = true;
+        }
+        if (sName && !skipSet.has(sName.toLowerCase()) && !nextStorages.some((x) => x.toLowerCase() === sName.toLowerCase())) {
+          nextStorages = [...nextStorages, sName];
+          changed = true;
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          brands: nextBrands,
+          models: nextModels,
+          colors: nextColors,
+          rams: nextRams,
+          storages: nextStorages,
+        };
+      });
+    };
+
     const handleAddDevice = (newDev) => {
+      ensureCatalogItems({
+        platform: newDev.platform,
+        category: newDev.category,
+        brand: newDev.brand,
+        model: newDev.model,
+        color: newDev.color,
+        ram: newDev.ram,
+        storage: newDev.storage,
+      });
       setDevices((prev) => [newDev, ...prev]);
       const cust = customers.find((c) => c.id === newDev.purchasedFromId);
 
@@ -381,6 +459,15 @@
     };
 
     const handleEditDevice = (deviceId, updatedFields) => {
+      ensureCatalogItems({
+        platform: updatedFields.platform,
+        category: updatedFields.category,
+        brand: updatedFields.brand,
+        model: updatedFields.model,
+        color: updatedFields.color,
+        ram: updatedFields.ram,
+        storage: updatedFields.storage,
+      });
       const oldDev = devices.find((d) => d.id === deviceId);
       setDevices((prev) => prev.map((d) => (d.id === deviceId ? { ...d, ...updatedFields } : d)));
 
@@ -589,6 +676,14 @@
       const nowIso = new Date().toISOString();
 
       setAccessories((prev) => [acc, ...prev]);
+      if (acc.devicePlatform && acc.devicePlatform !== 'Evrensel') {
+        ensureCatalogItems({
+          platform: acc.devicePlatform,
+          category: 'telefon',
+          brand: acc.deviceBrand,
+          model: acc.deviceModel,
+        });
+      }
 
       if (totalBuyTL > 0 && payAccId === 'borc' && acc.purchasedFromId) {
         setCustomers((prev) =>
@@ -669,6 +764,14 @@
       const nowIso = new Date().toISOString();
 
       setAccessories((prev) => prev.map((a) => (a.id === id ? { ...a, ...updatedFields } : a)));
+      if (updatedFields.devicePlatform && updatedFields.devicePlatform !== 'Evrensel') {
+        ensureCatalogItems({
+          platform: updatedFields.devicePlatform,
+          category: 'telefon',
+          brand: updatedFields.deviceBrand,
+          model: updatedFields.deviceModel,
+        });
+      }
 
       if (options.applyFinance && totalBuyTL > 0) {
         if (payAccId === 'borc' && updatedFields.purchasedFromId) {
@@ -1118,6 +1221,19 @@
           ...prev,
         ]);
       }
+
+      // Auto-save any custom trade-in brand/model/color/RAM/storage to Veri Merkezi
+      (payload.tradeInDevices || []).forEach((t) => {
+        ensureCatalogItems({
+          platform: t.platform || ((t.model || '').toLowerCase().includes('iphone') ? 'iPhone' : 'Android'),
+          category: 'telefon',
+          brand: t.brand,
+          model: t.model,
+          color: t.color,
+          ram: t.ram,
+          storage: t.storage,
+        });
+      });
 
       // Mark sold device + add all validated trade-in devices to stock with full specs
       setDevices((prev) => {

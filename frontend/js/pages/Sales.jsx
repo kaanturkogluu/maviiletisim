@@ -497,14 +497,18 @@
 
       const tradeInDevices = tradeIns.map((t) => {
         const sc = generateStockCode(t.imei, devices);
+        const fBrand = t.brand === 'Özel Marka...' ? (t.customBrand || '').trim() : (t.brand || '').trim();
+        const fModel = t.model === 'Özel Model...' ? (t.customModel || '').trim() : (t.model || '').trim();
+        const fColor = t.color === 'Özel Renk...' ? (t.customColor || '').trim() : (t.color || '').trim();
+        const fStorage = t.storage === 'Özel Hafıza...' ? (t.customStorage || '').trim() : (t.storage || '').trim();
         return {
-          label: sc.code ? `${t.brand} ${t.model} (Stok: #${sc.code})` : `${t.brand} ${t.model}`,
+          label: sc.code ? `${fBrand} ${fModel} (Stok: #${sc.code})` : `${fBrand} ${fModel}`,
           platform: t.platform,
-          brand: t.brand,
-          model: t.model,
-          color: t.color,
+          brand: fBrand,
+          model: fModel,
+          color: fColor,
           ram: t.ram,
-          storage: t.storage,
+          storage: fStorage,
           imei: t.imei.trim(),
           imei2: t.imei2.trim(),
           serialNo: (t.serialNo || '').trim(),
@@ -1036,8 +1040,11 @@
                             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Marka *</label>
                             <Select2
                               value={t.brand}
-                              onChange={(val) => updateTradeIn(t.uid, { brand: val, model: '' })}
-                              options={availBrands.map((b) => ({ value: b.name, label: b.name }))}
+                              onChange={(val) => updateTradeIn(t.uid, { brand: val, model: val === 'Özel Marka...' ? 'Özel Model...' : '' })}
+                              options={[
+                                ...availBrands.map((b) => ({ value: b.name, label: b.name })),
+                                ...(t.platform !== 'iPhone' ? [{ value: 'Özel Marka...', label: '+ Özel Marka Gir...' }] : []),
+                              ]}
                               placeholder="Marka seçiniz"
                               searchPlaceholder="Marka ara..."
                             />
@@ -1047,7 +1054,10 @@
                             <Select2
                               value={t.model}
                               onChange={(val) => updateTradeIn(t.uid, { model: val })}
-                              options={availModels.map((m) => ({ value: m.name, label: m.name }))}
+                              options={[
+                                ...availModels.map((m) => ({ value: m.name, label: m.name })),
+                                { value: 'Özel Model...', label: '+ Özel Model Gir...' },
+                              ]}
                               placeholder="Model seçiniz"
                               searchPlaceholder="Model ara..."
                             />
@@ -1057,7 +1067,10 @@
                             <Select2
                               value={t.color}
                               onChange={(val) => updateTradeIn(t.uid, { color: val })}
-                              options={(catalog?.colors || []).map((c) => ({ value: c, label: c }))}
+                              options={[
+                                ...(catalog?.colors || []).map((c) => ({ value: c, label: c })),
+                                { value: 'Özel Renk...', label: '+ Özel Renk Gir...' },
+                              ]}
                               placeholder="Renk seçiniz"
                               searchPlaceholder="Renk ara..."
                             />
@@ -1067,12 +1080,32 @@
                             <Select2
                               value={t.storage}
                               onChange={(val) => updateTradeIn(t.uid, { storage: val })}
-                              options={(catalog?.storages || []).map((s) => ({ value: s, label: s }))}
+                              options={[
+                                ...(catalog?.storages || []).map((s) => ({ value: s, label: s })),
+                                { value: 'Özel Hafıza...', label: '+ Özel Hafıza Gir...' },
+                              ]}
                               placeholder="Depolama seçiniz"
                               searchPlaceholder="Depolama ara..."
                             />
                           </div>
                         </div>
+
+                        {(t.brand === 'Özel Marka...' || t.model === 'Özel Model...' || t.color === 'Özel Renk...' || t.storage === 'Özel Hafıza...') && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 bg-amber-50/60 border border-amber-200 rounded-xl p-2.5">
+                            {t.brand === 'Özel Marka...' && (
+                              <input value={t.customBrand || ''} onChange={(e) => updateTradeIn(t.uid, { customBrand: e.target.value })} placeholder="Özel marka *" className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg" />
+                            )}
+                            {t.model === 'Özel Model...' && (
+                              <input value={t.customModel || ''} onChange={(e) => updateTradeIn(t.uid, { customModel: e.target.value })} placeholder="Özel model *" className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg" />
+                            )}
+                            {t.color === 'Özel Renk...' && (
+                              <input value={t.customColor || ''} onChange={(e) => updateTradeIn(t.uid, { customColor: e.target.value })} placeholder="Özel renk" className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg" />
+                            )}
+                            {t.storage === 'Özel Hafıza...' && (
+                              <input value={t.customStorage || ''} onChange={(e) => updateTradeIn(t.uid, { customStorage: e.target.value })} placeholder="Özel hafıza" className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg" />
+                            )}
+                          </div>
+                        )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                           <div>

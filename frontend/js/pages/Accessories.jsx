@@ -150,7 +150,9 @@
     const [form, setForm] = useState({
       devicePlatform: 'iPhone',
       deviceBrand: 'Apple',
+      customDeviceBrand: '',
       deviceModel: 'iPhone 17 Pro Max',
+      customDeviceModel: '',
       barcode: '',
       name: '',
       category: 'Kılıf',
@@ -223,7 +225,9 @@
       setForm({
         devicePlatform: platform,
         deviceBrand: platform === 'Evrensel' ? 'Evrensel' : brand,
+        customDeviceBrand: '',
         deviceModel: platform === 'Evrensel' ? 'Tüm Cihazlar' : model,
+        customDeviceModel: '',
         barcode: '',
         name: '',
         category: 'Kılıf',
@@ -243,7 +247,9 @@
       setForm({
         devicePlatform: a.devicePlatform || 'Evrensel',
         deviceBrand: a.deviceBrand || 'Evrensel',
+        customDeviceBrand: '',
         deviceModel: a.deviceModel || 'Tüm Cihazlar',
+        customDeviceModel: '',
         barcode: a.barcode || '',
         name: a.name || '',
         category: a.category || 'Diğer',
@@ -280,8 +286,10 @@
       e.preventDefault();
       if (!form.name.trim()) return;
       const plat = form.devicePlatform;
-      const brand = plat === 'Evrensel' ? 'Evrensel' : (form.deviceBrand || 'Diğer');
-      const model = plat === 'Evrensel' ? 'Tüm Cihazlar' : (form.deviceModel || 'Genel');
+      const resolvedBrand = form.deviceBrand === 'Özel Marka...' ? (form.customDeviceBrand || '').trim() : form.deviceBrand;
+      const resolvedModel = form.deviceModel === 'Özel Model...' ? (form.customDeviceModel || '').trim() : form.deviceModel;
+      const brand = plat === 'Evrensel' ? 'Evrensel' : (resolvedBrand || 'Diğer');
+      const model = plat === 'Evrensel' ? 'Tüm Cihazlar' : (resolvedModel || 'Genel');
       const groupKey = `${plat}|${brand}|${model}`;
       const qty = Number(form.stock) || 0;
       const unitPurchase = Number(form.purchasePrice) || 0;
@@ -755,36 +763,62 @@
               </div>
 
               {form.devicePlatform !== 'Evrensel' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Marka *</label>
-                    <Select2
-                      required
-                      value={form.deviceBrand}
-                      onChange={(val) => setForm({ ...form, deviceBrand: val, deviceModel: val === 'Tüm Markalar' ? 'Tüm Modeller' : '' })}
-                      options={[
-                        ...(form.devicePlatform === 'Android' ? [{ value: 'Tüm Markalar', label: 'Tüm Markalar (Android Geneli)' }] : []),
-                        ...availableBrands.map((b) => ({ value: b.name, label: b.name })),
-                      ]}
-                      placeholder="Marka seçiniz..."
-                      searchPlaceholder="Marka ara..."
-                    />
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Marka *</label>
+                      <Select2
+                        required
+                        value={form.deviceBrand}
+                        onChange={(val) => setForm({ ...form, deviceBrand: val, deviceModel: val === 'Tüm Markalar' ? 'Tüm Modeller' : (val === 'Özel Marka...' ? 'Özel Model...' : '') })}
+                        options={[
+                          ...(form.devicePlatform === 'Android' ? [{ value: 'Tüm Markalar', label: 'Tüm Markalar (Android Geneli)' }] : []),
+                          ...availableBrands.map((b) => ({ value: b.name, label: b.name })),
+                          ...(form.devicePlatform !== 'iPhone' ? [{ value: 'Özel Marka...', label: '+ Özel Marka Gir...' }] : []),
+                        ]}
+                        placeholder="Marka seçiniz..."
+                        searchPlaceholder="Marka ara..."
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Uyumlu Model *</label>
+                      <Select2
+                        required
+                        value={form.deviceModel}
+                        onChange={(val) => setForm({ ...form, deviceModel: val })}
+                        options={[
+                          { value: 'Tüm Modeller', label: `Tüm Modeller (${form.deviceBrand || form.devicePlatform})` },
+                          ...(form.deviceBrand === 'Tüm Markalar' ? [] : availableModels.map((m) => ({ value: m.name, label: m.name }))),
+                          { value: 'Özel Model...', label: '+ Özel Model Gir...' },
+                        ]}
+                        placeholder={form.deviceBrand ? 'Model seçiniz...' : 'Önce marka seçin'}
+                        searchPlaceholder="Model ara..."
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Uyumlu Model *</label>
-                    <Select2
-                      required
-                      value={form.deviceModel}
-                      onChange={(val) => setForm({ ...form, deviceModel: val })}
-                      options={[
-                        { value: 'Tüm Modeller', label: `Tüm Modeller (${form.deviceBrand || form.devicePlatform})` },
-                        ...(form.deviceBrand === 'Tüm Markalar' ? [] : availableModels.map((m) => ({ value: m.name, label: m.name }))),
-                      ]}
-                      placeholder={form.deviceBrand ? 'Model seçiniz...' : 'Önce marka seçin'}
-                      searchPlaceholder="Model ara..."
-                    />
-                  </div>
-                </div>
+                  {(form.deviceBrand === 'Özel Marka...' || form.deviceModel === 'Özel Model...') && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      {form.deviceBrand === 'Özel Marka...' && (
+                        <input
+                          required
+                          value={form.customDeviceBrand || ''}
+                          onChange={(e) => setForm({ ...form, customDeviceBrand: e.target.value })}
+                          placeholder="Özel marka adı (Veri Merkezi'ne kaydedilir) *"
+                          className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl"
+                        />
+                      )}
+                      {form.deviceModel === 'Özel Model...' && (
+                        <input
+                          required
+                          value={form.customDeviceModel || ''}
+                          onChange={(e) => setForm({ ...form, customDeviceModel: e.target.value })}
+                          placeholder="Özel model adı (Veri Merkezi'ne kaydedilir) *"
+                          className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl"
+                        />
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
