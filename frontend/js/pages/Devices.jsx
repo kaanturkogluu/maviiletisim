@@ -51,6 +51,7 @@
       return () => clearTimeout(t);
     }, [search]);
     const [statusFilter, setStatusFilter] = useState(initialFilter?.status || 'all');
+    const [conditionFilter, setConditionFilter] = useState('all'); // all | Sıfır | İkinci El | Teşhir | Yenilenmiş
     const [regionFilter, setRegionFilter] = useState('all');
     const [invoiceFilter, setInvoiceFilter] = useState('all');
     const [page, setPage] = useState(1);
@@ -300,6 +301,7 @@
       return devices.filter((d) => {
         if (platformFilter !== 'all' && d.platform !== platformFilter) return false;
         if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+        if (conditionFilter !== 'all' && (d.condition || 'İkinci El') !== conditionFilter) return false;
         if (regionFilter !== 'all' && d.region !== regionFilter) return false;
         if (invoiceFilter !== 'all' && d.invoiceType !== invoiceFilter) return false;
         if (search.trim()) {
@@ -309,7 +311,7 @@
         }
         return true;
       });
-    }, [devices, platformFilter, statusFilter, regionFilter, invoiceFilter, search]);
+    }, [devices, platformFilter, statusFilter, conditionFilter, regionFilter, invoiceFilter, search]);
 
     const totals = useMemo(() => {
       const purchaseTotal = filtered.reduce((s, d) => s + (Number(d.purchasePriceTL) || 0), 0);
@@ -504,23 +506,45 @@
         {/* TOP CONTROLS */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            {/* Android / iPhone Tabs */}
-            <div className="inline-flex bg-slate-100 p-1 rounded-xl self-start">
-              {[
-                { id: 'all', label: `Tümü (${devices.length})` },
-                { id: 'iPhone', label: isPhone ? 'iPhone' : 'iPad (Apple)' },
-                { id: 'Android', label: 'Android' },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setPlatformFilter(t.id)}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
-                    platformFilter === t.id ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+            {/* Android / iPhone + Sıfır / 2. El Hızlı Filtre Sekmeleri */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+                {[
+                  { id: 'all', label: `Tümü (${devices.length})` },
+                  { id: 'iPhone', label: isPhone ? 'iPhone' : 'iPad (Apple)' },
+                  { id: 'Android', label: 'Android' },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => { setPlatformFilter(t.id); setPage(1); }}
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
+                      platformFilter === t.id ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+                {[
+                  { id: 'all', label: 'Tümü' },
+                  { id: 'Sıfır', label: `Sıfır (${devices.filter((d) => d.condition === 'Sıfır').length})` },
+                  { id: 'İkinci El', label: `2. El (${devices.filter((d) => (d.condition || 'İkinci El') === 'İkinci El').length})` },
+                ].map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => { setConditionFilter(c.id); setPage(1); }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                      conditionFilter === c.id
+                        ? (c.id === 'İkinci El' ? 'bg-amber-600 text-white shadow-xs' : c.id === 'Sıfır' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-white text-brand-700 shadow-xs')
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button
@@ -581,10 +605,10 @@
 
             <select
               value={invoiceFilter}
-              onChange={(e) => setInvoiceFilter(e.target.value)}
+              onChange={(e) => { setInvoiceFilter(e.target.value); setPage(1); }}
               className="px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
-              <option value="all">Fatura Tipi (AF / MF)</option>
+              <option value="all">Alış Tipi (Tümü)</option>
               {DEVICE_INVOICE_TYPES.map((t) => (
                 <option key={t.id} value={t.id}>{t.label}</option>
               ))}
