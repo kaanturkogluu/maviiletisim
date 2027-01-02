@@ -101,6 +101,7 @@
 
     const [customerId, setCustomerId] = useState(customers[0]?.id || '');
     const [deviceId, setDeviceId] = useState('');
+    const [agreedSalePriceTL, setAgreedSalePriceTL] = useState('');
     const [deviceResetTick, setDeviceResetTick] = useState(0);
     const [pendingDevice, setPendingDevice] = useState(null); // Confirmation modal before selecting sale device
     const [pendingLoading, setPendingLoading] = useState(false); // Loading state while querying device info & history
@@ -118,6 +119,7 @@
       setPendingLoading(false);
       setPendingDevice(null);
       setDeviceId('');
+      setAgreedSalePriceTL('');
       setDeviceResetTick((n) => n + 1);
     };
     const [cashItems, setCashItems] = useState([]); // dynamic list of cash/currency/gold items
@@ -149,6 +151,7 @@
       setStep(1);
       setCustomerId('');
       setDeviceId('');
+      setAgreedSalePriceTL('');
       setTradeIns([]);
       setCashItems([createEmptyCashItem(0)]);
       setCardItems([]);
@@ -162,6 +165,7 @@
       setStep(2);
       setCustomerId(sale.customerId);
       setDeviceId(sale.deviceId);
+      setAgreedSalePriceTL(String(sale.totalAmountTL || ''));
       setTradeIns(
         (sale.tradeInDevices || []).map((t, idx) => ({
           ...createEmptyTradeIn(catalog),
@@ -228,11 +232,13 @@
       updateTradeIn(uid, { ready: true });
     };
 
-    // Check if Step 1 is completely ready (customer + device + all added trade-in devices confirmed!)
+    // Check if Step 1 is completely ready (customer + device + agreed sale price > 0 + all added trade-in devices confirmed!)
     const unconfirmedTradeIns = tradeIns.filter((t) => !t.ready);
+    const targetSalePriceTL = Number(agreedSalePriceTL) || 0;
     const step1Missing = [];
     if (!customerId) step1Missing.push('Müşteri seçimi');
     if (!deviceId) step1Missing.push('Satılacak cihaz seçimi');
+    if (deviceId && !(targetSalePriceTL > 0)) step1Missing.push('Cihaz satış tutarı (₺)');
     if (unconfirmedTradeIns.length > 0) step1Missing.push(`${unconfirmedTradeIns.length} adet takas cihazı onayı`);
     const canProceedStep2 = step1Missing.length === 0;
 
@@ -878,6 +884,72 @@
                   </div>
                 </div>
 
+                {/* CİHAZ SATIŞ TUTARI (SEÇİLDİKTEN SONRA ANLIK BELİRLENİR — 0 İSE MANUEL GİRİŞ ZORUNLU) */}
+                {deviceId && (() => {
+                  const sel = devices.find((d) => d.id === deviceId);
+                  const missingPrice = !(targetSalePriceTL > 0);
+                  const remainingPreview = targetSalePriceTL - totalTradeInTL;
+                  return (
+                    <div className={`rounded-2xl p-4 border-2 space-y-2.5 ${missingPrice ? 'bg-amber-50 border-amber-400' : 'bg-brand-50/50 border-brand-200'}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold uppercase text-slate-900">
+                            Cihaz Satış Tutarı (Müşteriye Satılacak Fiyat) <span className="text-rose-500">*</span>
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            {missingPrice
+                              ? '⚠ Bu cihazın satış fiyatı 0 ₺. Devam etmek için anlaştığınız satış tutarını girin (Örn: 60000).'
+                              : `Alış Maliyeti: ${formatTRY(sel?.purchasePriceTL || 0)} • Tahmini Kâr: ${formatTRY(targetSalePriceTL - (Number(sel?.purchasePriceTL) || 0))}`}
+                          </div>
+                        </div>
+                        {sel && Number(sel.salePriceTL) > 0 && Number(agreedSalePriceTL) !== Number(sel.salePriceTL) && (
+                          <button
+                            type="button"
+                            onClick={() => setAgreedSalePriceTL(String(sel.salePriceTL))}
+                            className="text-[11px] font-semibold text-brand-700 bg-white border border-brand-200 px-2.5 py-1 rounded-lg hover:bg-brand-50"
+                          >
+                            Liste Fiyatını Al ({formatTRY(sel.salePriceTL)})
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                        <div className="relative">
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={agreedSalePriceTL}
+                            onChange={(e) => setAgreedSalePriceTL(e.target.value)}
+                            placeholder="Örn: 60000"
+                            className={`w-full px-3.5 py-2.5 text-base font-extrabold bg-white border-2 rounded-xl focus:outline-none focus:ring-2 ${
+                              missingPrice ? 'border-amber-400 focus:ring-amber-500' : 'border-brand-300 focus:ring-brand-500 text-brand-900'
+                            }`}
+                          />
+                          <span className="absolute right-3.5 top-3 text-sm font-bold text-slate-400">₺</span>
+                        </div>
+                        <div className="bg-white/90 border border-slate-200 rounded-xl px-3.5 py-2 text-xs space-y-0.5">
+                          <div className="flex justify-between">
+                            <span className="text-slate-500">Satış Tutarı:</span>
+                            <strong className="text-slate-900">{formatTRY(targetSalePriceTL)}</strong>
+                          </div>
+                          {totalTradeInTL > 0 && (
+                            <>
+                              <div className="flex justify-between">
+                                <span className="text-amber-700">Takas Cihazı Düşülen:</span>
+                                <strong className="text-amber-800">-{formatTRY(totalTradeInTL)}</strong>
+                              </div>
+                              <div className="flex justify-between pt-1 border-t border-slate-100">
+                                <span className="font-bold text-emerald-700">Kalan Nakit / Kart Tahsilatı:</span>
+                                <strong className="text-emerald-700">{formatTRY(Math.max(0, remainingPreview))}</strong>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {quickCustOpen && (
                   <div className="bg-brand-50 border border-brand-200 rounded-xl p-3 space-y-2">
                     {quickCustError && (
@@ -1252,7 +1324,17 @@
                     <button
                       type="button"
                       disabled={!canProceedStep2}
-                      onClick={() => setStep(2)}
+                      onClick={() => {
+                        if (!editingSaleId && totalCashTL === 0 && totalCardTL === 0) {
+                          const rem = Math.max(0, targetSalePriceTL - totalTradeInTL);
+                          if (rem > 0) {
+                            setCashItems([createEmptyCashItem(rem)]);
+                          } else {
+                            setCashItems([]);
+                          }
+                        }
+                        setStep(2);
+                      }}
                       className="px-5 py-2.5 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed"
                     >
                       Sonraki Adım: Ödeme Detayları →
@@ -1265,6 +1347,81 @@
             {/* ================= STEP 2: DİNAMİK ÖDEME KALEMLERİ & SATIŞ ONAY ================= */}
             {step === 2 && (
               <div className="space-y-4">
+                {/* ANLAŞILAN SATIŞ TUTARI & KALAN ÖZET BAR */}
+                {(() => {
+                  const diff = targetSalePriceTL - computedTotalTL; // >0 eksik, <0 fazla, 0 tam
+                  return (
+                    <div className={`rounded-2xl p-3.5 border-2 space-y-2.5 ${
+                      diff === 0
+                        ? 'bg-emerald-50/70 border-emerald-300'
+                        : diff > 0
+                        ? 'bg-amber-50/80 border-amber-300'
+                        : 'bg-rose-50/70 border-rose-300'
+                    }`}>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
+                          <div className="text-[10px] text-slate-500 font-semibold uppercase">Anlaşılan Satış</div>
+                          <div className="text-sm font-extrabold text-brand-900 mt-0.5">{formatTRY(targetSalePriceTL)}</div>
+                        </div>
+                        <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
+                          <div className="text-[10px] text-amber-700 font-semibold uppercase">Takas Cihazı</div>
+                          <div className="text-sm font-extrabold text-amber-800 mt-0.5">{formatTRY(totalTradeInTL)}</div>
+                        </div>
+                        <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
+                          <div className="text-[10px] text-emerald-700 font-semibold uppercase">Nakit + Kart</div>
+                          <div className="text-sm font-extrabold text-emerald-700 mt-0.5">{formatTRY(totalCashTL + totalCardTL)}</div>
+                        </div>
+                        <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
+                          <div className="text-[10px] text-slate-500 font-semibold uppercase">
+                            {diff === 0 ? 'Durum' : diff > 0 ? 'Eksik Kalan' : 'Fazla Girilen'}
+                          </div>
+                          <div className={`text-sm font-extrabold mt-0.5 ${diff === 0 ? 'text-emerald-700' : diff > 0 ? 'text-amber-800' : 'text-rose-700'}`}>
+                            {diff === 0 ? '✓ Tam Eşleşti' : diff > 0 ? formatTRY(diff) : `+${formatTRY(Math.abs(diff))}`}
+                          </div>
+                        </div>
+                      </div>
+                      {diff !== 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                          <span className={diff > 0 ? 'text-amber-900 font-semibold' : 'text-rose-800 font-semibold'}>
+                            {diff > 0
+                              ? `Anlaşılan satış tutarına ulaşmak için ${formatTRY(diff)} daha tahsilat girmelisiniz:`
+                              : `Girilen toplam (${formatTRY(computedTotalTL)}) anlaşılan satış tutarından ${formatTRY(Math.abs(diff))} fazla:`}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {diff > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setCashItems((prev) => [...prev, createEmptyCashItem(diff)])}
+                                  className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                                >
+                                  + Kalanı Nakite Ekle ({formatTRY(diff)})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCardItems((prev) => [...prev, { ...createEmptyCardItem(bankAccounts[0]?.id || ''), amountTL: String(diff) }])}
+                                  className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-brand-600 text-white hover:bg-brand-700"
+                                >
+                                  + Kalanı Karta Ekle ({formatTRY(diff)})
+                                </button>
+                              </>
+                            )}
+                            {computedTotalTL > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setAgreedSalePriceTL(String(computedTotalTL))}
+                                className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"
+                              >
+                                Satış Tutarını {formatTRY(computedTotalTL)} Yap
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* DYNAMIC ADD PAYMENT BUTTONS */}
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1685,9 +1842,9 @@
                   onClick={() => {
                     const confirmed = pendingDevice;
                     setDeviceId(confirmed.id);
-                    if (cashItems.length === 1 && cardItems.length === 0 && tradeIns.length === 0 && Number(cashItems[0].totalTL) === 0) {
-                      setCashItems([createEmptyCashItem(confirmed.salePriceTL || 0)]);
-                    }
+                    const presetSale = Number(confirmed.salePriceTL) > 0 ? String(confirmed.salePriceTL) : '';
+                    setAgreedSalePriceTL(presetSale);
+                    setCashItems([createEmptyCashItem(0)]);
                     setPendingDevice(null);
                   }}
                   className="px-5 py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs"
