@@ -1730,9 +1730,11 @@
                         <div><strong>Özellikler:</strong> {dev.platform} • {dev.ram ? `${dev.ram} RAM • ` : ''}{dev.storage} • {dev.color} • {dev.condition}</div>
                         <div><strong>IMEI 1:</strong> <span className="font-mono">{dev.imei}</span>{dev.imei2 ? ` • IMEI 2: ${dev.imei2}` : ''}</div>
                         <div><strong>Bölge / Alış Tipi:</strong> {dev.region} • {dev.invoiceType}</div>
-                        {dev.platform === 'iPhone' && (
+                        {(dev.platform === 'iPhone' || dev.warrantyEnd) && (
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            <span className={`px-2 py-0.5 rounded-full font-bold ${getBatteryBadgeClass(dev.batteryHealth)}`}>Pil %{dev.batteryHealth || '-'}</span>
+                            {dev.platform === 'iPhone' && (
+                              <span className={`px-2 py-0.5 rounded-full font-bold ${getBatteryBadgeClass(dev.batteryHealth)}`}>Pil %{dev.batteryHealth || '-'}</span>
+                            )}
                             <span className="text-slate-600">Garanti: {dev.warrantyEnd ? `${formatDateTR(dev.warrantyEnd)} (${calcRemainingWarranty(dev.warrantyEnd).text})` : 'Yok'}</span>
                           </div>
                         )}
@@ -1839,9 +1841,9 @@
                           </div>
                         </div>
 
-                        {t.platform === 'iPhone' && (t.batteryHealth || t.warrantyEnd) && (
+                        {((t.platform === 'iPhone' && t.batteryHealth) || t.warrantyEnd) && (
                           <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-                            {t.batteryHealth && (
+                            {t.platform === 'iPhone' && t.batteryHealth && (
                               <span className={`px-2 py-0.5 rounded-full font-bold ${getBatteryBadgeClass(t.batteryHealth)}`}>
                                 Pil Sağlığı: %{t.batteryHealth}
                               </span>

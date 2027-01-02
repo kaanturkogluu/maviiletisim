@@ -516,15 +516,24 @@
       showToast(`${cust?.name || 'Müşteri'} için ${formatTRY(amt)} borç ödemesi yapıldı.`);
     };
 
-    const handleSellAccessory = ({ accessoryId, customerId, qty, unitSaleTL, paymentMethod, accountId, note }) => {
+    const handleSellAccessory = ({ accessoryId, customerId, qty, unitSaleTL, updateDefaultPrice = false, paymentMethod, accountId, note }) => {
       const accItem = accessories.find((a) => a.id === accessoryId);
       if (!accItem) return;
       const q = Math.max(1, Number(qty) || 1);
-      const totalSale = q * (Number(unitSaleTL) || 0);
+      const finalUnitSale = Number(unitSaleTL) || 0;
+      const totalSale = q * finalUnitSale;
       const totalCost = q * (Number(accItem.purchasePrice) || 0);
 
       setAccessories((prev) =>
-        prev.map((a) => (a.id === accessoryId ? { ...a, stock: Math.max(0, a.stock - q) } : a))
+        prev.map((a) =>
+          a.id === accessoryId
+            ? {
+                ...a,
+                stock: Math.max(0, a.stock - q),
+                ...(updateDefaultPrice ? { salePrice: finalUnitSale } : {}),
+              }
+            : a
+        )
       );
 
       const targetAccId = paymentMethod === 'nakit'

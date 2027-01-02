@@ -17,6 +17,7 @@
       customerId: '',
       qty: 1,
       unitSaleTL: 0,
+      updateDefaultPrice: false,
       paymentMethod: 'nakit',
       accountId: '',
       note: '',
@@ -29,6 +30,7 @@
         customerId: customers[0]?.id || '',
         qty: 1,
         unitSaleTL: target?.salePrice || 0,
+        updateDefaultPrice: false,
         paymentMethod: 'nakit',
         accountId: bankAccounts[0]?.id || '',
         note: '',
@@ -73,6 +75,7 @@
           customerId: sellForm.customerId,
           qty,
           unitSaleTL: Number(sellForm.unitSaleTL) || 0,
+          updateDefaultPrice: !!sellForm.updateDefaultPrice,
           paymentMethod: sellForm.paymentMethod,
           accountId: sellForm.paymentMethod === 'kart' ? sellForm.accountId : '',
           note: sellForm.note.trim(),
@@ -1096,14 +1099,16 @@
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Birim Satış (₺) *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Satış Fiyatı (₺) * <span className="font-normal text-slate-400">(Anlık değiştirilebilir)</span>
+                      </label>
                       <input
                         type="number"
                         min="0"
                         required
                         value={sellForm.unitSaleTL}
                         onChange={(e) => setSellForm({ ...sellForm, unitSaleTL: e.target.value })}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                        className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                       />
                     </div>
                     <div className="col-span-2 sm:col-span-1 flex flex-col justify-end">
@@ -1112,6 +1117,19 @@
                       </div>
                     </div>
                   </div>
+                  {selAcc && Number(sellForm.unitSaleTL) !== Number(selAcc.salePrice) && (
+                    <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-brand-50/70 border border-brand-200 cursor-pointer text-xs text-brand-900">
+                      <input
+                        type="checkbox"
+                        checked={!!sellForm.updateDefaultPrice}
+                        onChange={(e) => setSellForm({ ...sellForm, updateDefaultPrice: e.target.checked })}
+                        className="rounded border-brand-300 text-brand-600 focus:ring-brand-500"
+                      />
+                      <span>
+                        Aksesuarın liste satış fiyatını da <strong>{formatTRY(selAcc.salePrice)} → {formatTRY(sellForm.unitSaleTL)}</strong> olarak kalıcı güncelle
+                      </span>
+                    </label>
+                  )}
                   {overStock && (
                     <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-2 rounded-xl">
                       ⚠ Yetersiz stok! Bu üründen stokta en fazla <strong>{maxStock} adet</strong> bulunuyor.

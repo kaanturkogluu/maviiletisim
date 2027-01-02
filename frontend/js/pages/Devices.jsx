@@ -749,7 +749,7 @@
         {/* MOBILE CARD LIST + BOTTOM TOTAL VALUE CARD */}
         <div className="md:hidden space-y-3">
           {filtered.slice((page - 1) * pageSize, page * pageSize).map((d) => {
-            const warranty = d.platform === 'iPhone' ? calcRemainingWarranty(d.warrantyEnd) : null;
+            const warranty = d.warrantyEnd ? calcRemainingWarranty(d.warrantyEnd) : null;
             return (
               <div
                 key={d.id}
@@ -763,17 +763,19 @@
                       <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${getStatusBadgeClass(d.status)}`}>{d.status}</span>
                     </div>
                     <div className="font-bold text-sm text-slate-900 mt-1">{d.brand} {d.model}</div>
-                    <div className="text-xs text-slate-500">{d.ram ? `${d.ram} RAM • ` : ''}{d.storage} • {d.color} • {d.region} / {d.invoiceType} ({getCustomerName(d.purchasedFromId)})</div>
+                    <div className="text-xs text-slate-500">{d.ram ? `${d.ram} RAM • ` : ''}{d.storage} • {d.color} • {d.region}{d.invoiceType ? ` / ${d.invoiceType}` : ''} ({getCustomerName(d.purchasedFromId)})</div>
                   </div>
                   <div className="text-right shrink-0">
                     <div className="text-sm font-extrabold text-brand-700">{formatTRY(d.salePriceTL)}</div>
                     <div className="text-[11px] text-slate-500">Alış: {formatTRY(d.purchasePriceTL)}</div>
                   </div>
                 </div>
-                {d.platform === 'iPhone' && (
+                {(d.platform === 'iPhone' || warranty) && (
                   <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 text-xs">
-                    <span className={`px-2 py-0.5 rounded-full font-semibold ${getBatteryBadgeClass(d.batteryHealth)}`}>Pil %{d.batteryHealth}</span>
-                    {warranty && <span className="text-slate-600">{warranty.text}</span>}
+                    {d.platform === 'iPhone' && (
+                      <span className={`px-2 py-0.5 rounded-full font-semibold ${getBatteryBadgeClass(d.batteryHealth)}`}>Pil %{d.batteryHealth}</span>
+                    )}
+                    {warranty && <span className="text-slate-600">Garanti: {warranty.text}</span>}
                   </div>
                 )}
               </div>
@@ -842,16 +844,18 @@
                 </div>
               </div>
 
-              {detailDevice.platform === 'iPhone' && (
-                <div className="grid grid-cols-2 gap-3">
+              {(detailDevice.platform === 'iPhone' || detailDevice.warrantyEnd) && (
+                <div className={`grid gap-3 ${detailDevice.platform === 'iPhone' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {detailDevice.platform === 'iPhone' && (
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+                      <span className="text-xs text-slate-500 font-semibold">Pil Durumu</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${getBatteryBadgeClass(detailDevice.batteryHealth)}`}>
+                        %{detailDevice.batteryHealth || '-'}
+                      </span>
+                    </div>
+                  )}
                   <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
-                    <span className="text-xs text-slate-500 font-semibold">Pil Durumu</span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${getBatteryBadgeClass(detailDevice.batteryHealth)}`}>
-                      %{detailDevice.batteryHealth || '-'}
-                    </span>
-                  </div>
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
-                    <span className="text-xs text-slate-500 font-semibold">Garanti</span>
+                    <span className="text-xs text-slate-500 font-semibold">Garanti Bitiş</span>
                     <span className="text-xs font-bold text-slate-900">
                       {detailDevice.warrantyEnd ? `${formatDateTR(detailDevice.warrantyEnd)} (${calcRemainingWarranty(detailDevice.warrantyEnd).text})` : 'Garanti Yok'}
                     </span>
@@ -937,7 +941,7 @@
                                   O Anki Pil: %{item.snapshot.batteryHealth}
                                 </span>
                               )}
-                              {detailDevice.platform === 'iPhone' && item.snapshot.warrantyEnd && (
+                              {item.snapshot.warrantyEnd && (
                                 <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-semibold">
                                   Garanti: {formatDateTR(item.snapshot.warrantyEnd)}
                                 </span>
