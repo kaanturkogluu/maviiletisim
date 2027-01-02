@@ -1,9 +1,9 @@
 (function () {
   const { useState, useMemo } = React;
-  const { formatTRY } = window.App.Utils;
+  const { formatTRY, formatPhoneTR, normalizePhoneDigits, normalizeTcNo, findCustomerByPhone } = window.App.Utils;
   const { Icon, Spinner, Modal, ScanButton, Select2 } = window.App.Components;
 
-  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onDeleteAccessory, securityPin = '1234', onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
+  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onDeleteAccessory, onQuickAddCustomer, securityPin = '1234', onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const activeAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt), [accounts]);
     const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type !== 'merkez_kasa'), [activeAccounts]);
@@ -108,6 +108,47 @@
     const [addOpen, setAddOpen] = useState(false);
     const [editingAccessory, setEditingAccessory] = useState(null);
     const [applyFinanceOnEdit, setApplyFinanceOnEdit] = useState(false);
+    const [quickCustOpen, setQuickCustOpen] = useState(false);
+    const [quickCustName, setQuickCustName] = useState('');
+    const [quickCustTc, setQuickCustTc] = useState('');
+    const [quickCustPhone, setQuickCustPhone] = useState('');
+    const [quickCustType, setQuickCustType] = useState('Esnaf / Toptancı');
+    const [quickCustSaving, setQuickCustSaving] = useState(false);
+    const [quickCustError, setQuickCustError] = useState('');
+
+    const handleQuickCustomerSave = () => {
+      if (!quickCustName.trim() || quickCustSaving || !onQuickAddCustomer) return;
+      const digits = normalizePhoneDigits(quickCustPhone);
+      if (digits.length !== 11) {
+        setQuickCustError('Geçerli 11 haneli telefon numarası girin (Örn: 0505 712 88 31).');
+        return;
+      }
+      setQuickCustError('');
+      setQuickCustSaving(true);
+      const formatted = formatPhoneTR(digits);
+      setTimeout(() => {
+        const dup = findCustomerByPhone(customers, formatted);
+        if (dup) {
+          setQuickCustSaving(false);
+          setQuickCustError(`Bu telefon zaten kayıtlı: ${dup.name} (${formatPhoneTR(dup.phone)}).`);
+          return;
+        }
+        const created = onQuickAddCustomer({
+          name: quickCustName.trim(),
+          tcNo: normalizeTcNo(quickCustTc),
+          phone: formatted,
+          type: quickCustType,
+        });
+        setForm((prev) => ({ ...prev, purchasedFromId: created.id }));
+        setQuickCustName('');
+        setQuickCustTc('');
+        setQuickCustPhone('');
+        setQuickCustType('Esnaf / Toptancı');
+        setQuickCustSaving(false);
+        setQuickCustOpen(false);
+      }, 250);
+    };
+
     const [deletePinTarget, setDeletePinTarget] = useState(null);
     const [deletePinInput, setDeletePinInput] = useState('');
     const [deletePinError, setDeletePinError] = useState('');
@@ -399,6 +440,22 @@
       setAddOpen(false);
     };
 
+    const categoryCounts = useMemo(() => {
+      const map = {};
+      accessories.forEach((a) => {
+        if (platformFilter !== 'all' && a.devicePlatform !== platformFilter) return;
+        const c = a.category || 'Diğer';
+        map[c] = (map[c] || 0) + 1;
+      });
+      return map;
+    }, [accessories, platformFilter]);
+
+    const allCategoryList = useMemo(() => {
+      const set = new Set(accCategories);
+      accessories.forEach((a) => { if (a.category) set.add(a.category); });
+      return Array.from(set);
+    }, [accCategories, accessories]);
+
     const grandTotalItems = filtered.length;
     const grandTotalUnits = filtered.reduce((s, a) => s + a.stock, 0);
     const grandTotalCost = filtered.reduce((s, a) => s + a.stock * a.purchasePrice, 0);
@@ -504,6 +561,39 @@
             >
               Sadece Kritik Stoklar
             </button>
+          </div>
+
+          {/* KATEGORİ FİLTRE ÇUBUĞU (TEK TIKLA KATEGORİ SEÇİMİ) */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+            <span className="text-[11px] font-bold text-slate-500 uppercase mr-1">Kategoriler:</span>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter('all')}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition ${
+                categoryFilter === 'all'
+                  ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              Tümü ({Object.values(categoryCounts).reduce((s, n) => s + n, 0)})
+            </button>
+            {allCategoryList.map((cat) => {
+              const cnt = categoryCounts[cat] || 0;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(categoryFilter === cat ? 'all' : cat)}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition ${
+                    categoryFilter === cat
+                      ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {cat} <span className={categoryFilter === cat ? 'text-blue-100' : 'text-slate-400'}>({cnt})</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -949,9 +1039,20 @@
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Kimden Alındı (Müşteri / Toptancı) {form.purchasePaymentAccountId === 'borc' ? '*' : '(Opsiyonel)'}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Kimden Alındı (Müşteri / Toptancı) {form.purchasePaymentAccountId === 'borc' ? '*' : '(Opsiyonel)'}
+                    </label>
+                    {onQuickAddCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => { setQuickCustError(''); setQuickCustOpen(!quickCustOpen); }}
+                        className="text-[11px] font-bold text-brand-700 hover:underline"
+                      >
+                        {quickCustOpen ? 'Vazgeç' : '+ Yeni Müşteri Ekle'}
+                      </button>
+                    )}
+                  </div>
                   <Select2
                     required={form.purchasePaymentAccountId === 'borc'}
                     value={form.purchasedFromId}
@@ -993,6 +1094,61 @@
                   </div>
                 )}
               </div>
+
+              {quickCustOpen && (
+                <div className="bg-brand-50 border border-brand-200 rounded-xl p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-brand-900">Hızlı Müşteri / Toptancı Ekle</div>
+                  {quickCustError && (
+                    <div className="bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold px-3 py-1.5 rounded-lg">
+                      ⚠ {quickCustError}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      disabled={quickCustSaving}
+                      value={quickCustName}
+                      onChange={(e) => setQuickCustName(e.target.value)}
+                      placeholder="Ad Soyad / Firma Ünvanı *"
+                      className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      disabled={quickCustSaving}
+                      value={quickCustPhone}
+                      onChange={(e) => { setQuickCustError(''); setQuickCustPhone(formatPhoneTR(e.target.value)); }}
+                      placeholder="0505 712 88 31 *"
+                      maxLength="14"
+                      className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg"
+                    />
+                    <input
+                      disabled={quickCustSaving}
+                      value={quickCustTc}
+                      onChange={(e) => setQuickCustTc(normalizeTcNo(e.target.value))}
+                      placeholder="T.C. Kimlik No (11 hane)"
+                      maxLength="11"
+                      className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg"
+                    />
+                    <div className="flex gap-2">
+                      <select
+                        disabled={quickCustSaving}
+                        value={quickCustType}
+                        onChange={(e) => setQuickCustType(e.target.value)}
+                        className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                      >
+                        <option value="Esnaf / Toptancı">Esnaf / Toptancı</option>
+                        <option value="Bireysel">Bireysel</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={quickCustSaving}
+                        onClick={handleQuickCustomerSave}
+                        className="px-3 py-1.5 text-xs font-bold bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {quickCustSaving ? '...' : 'Ekle & Seç'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {editingAccessory && form.purchasePaymentAccountId !== 'mevcut_stok' && (
                 <label className="flex items-start gap-2 pt-2 border-t border-black/10 cursor-pointer text-xs text-slate-700">

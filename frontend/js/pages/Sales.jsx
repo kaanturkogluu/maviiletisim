@@ -126,6 +126,8 @@
     const [cashItems, setCashItems] = useState([]); // dynamic list of cash/currency/gold items
     const [cardItems, setCardItems] = useState([]); // dynamic list of bank/POS card items
     const [giftItems, setGiftItems] = useState([]); // dynamic list of gift accessories (deducted from stock & kasa!)
+    const [giftModelFilter, setGiftModelFilter] = useState('__auto__'); // '__auto__' | 'all' | specific model name
+    const [giftCategoryFilter, setGiftCategoryFilter] = useState('all'); // 'all' | category name
     const [note, setNote] = useState('');
 
     useEffect(() => {
@@ -157,6 +159,8 @@
       setCashItems([createEmptyCashItem(0)]);
       setCardItems([]);
       setGiftItems([]);
+      setGiftModelFilter('__auto__');
+      setGiftCategoryFilter('all');
       setNote('');
       setModalOpen(true);
     };
@@ -274,14 +278,80 @@
       [bankAccounts]
     );
 
-    const accessorySelectOptions = useMemo(
-      () => accessories.map((a) => ({
+    const soldDeviceObj = useMemo(() => devices.find((d) => d.id === deviceId) || null, [devices, deviceId]);
+
+    const giftModelSelectOptions = useMemo(() => {
+      const modelSet = new Set();
+      accessories.forEach((a) => {
+        if (a.deviceModel && a.deviceModel !== 'Tüm Cihazlar' && a.deviceModel !== 'Tüm Modeller') {
+          modelSet.add(a.deviceModel);
+        }
+      });
+      const opts = [];
+      if (soldDeviceObj) {
+        opts.push({
+          value: '__auto__',
+          label: `Seçilen Telefon: ${soldDeviceObj.brand} ${soldDeviceObj.model} (+ Evrensel)`,
+          searchKey: `${soldDeviceObj.brand} ${soldDeviceObj.model} secilen telefon uyumlu`,
+        });
+      }
+      opts.push({ value: 'all', label: 'Tüm Telefon Modelleri (Filtresiz)', searchKey: 'tumu tum modeller hepsi' });
+      opts.push({ value: '__evrensel__', label: 'Sadece Evrensel / Tüm Cihazlar', searchKey: 'evrensel genel' });
+      Array.from(modelSet).sort().forEach((m) => {
+        opts.push({ value: m, label: m, searchKey: m });
+      });
+      return opts;
+    }, [accessories, soldDeviceObj]);
+
+    const giftCategorySelectOptions = useMemo(() => {
+      const catSet = new Set(catalog?.accessoryCategories || []);
+      accessories.forEach((a) => { if (a.category) catSet.add(a.category); });
+      return [
+        { value: 'all', label: 'Tüm Aksesuar Kategorileri', searchKey: 'tumu hepsi' },
+        ...Array.from(catSet).map((c) => ({ value: c, label: c, searchKey: c })),
+      ];
+    }, [catalog, accessories]);
+
+    const filteredGiftAccessories = useMemo(() => {
+      return accessories.filter((a) => {
+        if (giftCategoryFilter !== 'all' && a.category !== giftCategoryFilter) return false;
+        const m = (a.deviceModel || '').toLowerCase();
+        const isUniversal = a.devicePlatform === 'Evrensel' || m === 'tüm cihazlar' || m === 'tüm modeller';
+        if (giftModelFilter === '__auto__' && soldDeviceObj) {
+          const targetModel = (soldDeviceObj.model || '').toLowerCase();
+          const targetBrand = (soldDeviceObj.brand || '').toLowerCase();
+          const matchesExact = m === targetModel || (targetModel && m.includes(targetModel));
+          const matchesBrandAll = m === 'tüm modeller' && (a.deviceBrand || '').toLowerCase() === targetBrand;
+          const matchesPlatformAll = a.devicePlatform === soldDeviceObj.platform && (a.deviceBrand === 'Tüm Markalar' || m === 'tüm modeller');
+          if (!matchesExact && !matchesBrandAll && !matchesPlatformAll && !isUniversal) return false;
+        } else if (giftModelFilter === '__evrensel__') {
+          if (!isUniversal) return false;
+        } else if (giftModelFilter !== 'all' && giftModelFilter !== '__auto__') {
+          if (a.deviceModel !== giftModelFilter && !isUniversal) return false;
+        }
+        return true;
+      });
+    }, [accessories, giftModelFilter, giftCategoryFilter, soldDeviceObj]);
+
+    const getGiftAccessoryOptionsForRow = (currentSelectedId) => {
+      const list = filteredGiftAccessories;
+      const opts = list.map((a) => ({
         value: a.id,
-        label: `${a.name} (${a.deviceModel}) • Stok: ${a.stock} • Maliyet: ${formatTRY(a.purchasePrice)}`,
-        searchKey: `${a.name} ${a.barcode} ${a.category} ${a.deviceModel}`,
-      })),
-      [accessories]
-    );
+        label: `${a.name} (${a.category} • ${a.deviceModel}) • Stok: ${a.stock} • Maliyet: ${formatTRY(a.purchasePrice)}`,
+        searchKey: `${a.name} ${a.barcode} ${a.category} ${a.deviceModel} ${a.deviceBrand}`,
+      }));
+      if (currentSelectedId && !list.some((a) => a.id === currentSelectedId)) {
+        const cur = accessories.find((a) => a.id === currentSelectedId);
+        if (cur) {
+          opts.unshift({
+            value: cur.id,
+            label: `${cur.name} (${cur.category} • ${cur.deviceModel}) • Stok: ${cur.stock} • Maliyet: ${formatTRY(cur.purchasePrice)}`,
+            searchKey: `${cur.name} ${cur.barcode} ${cur.category} ${cur.deviceModel}`,
+          });
+        }
+      }
+      return opts;
+    };
 
     const totalGiftCostPreview = useMemo(() => {
       return giftItems.reduce((sum, g) => {
@@ -1615,6 +1685,32 @@
                     </button>
                   </div>
 
+                  {/* HEDİYE FİLTRELEME: TELEFON MODELİ -> AKSESUAR KATEGORİSİ */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white/80 border border-purple-200/80 rounded-xl p-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-purple-900 mb-1">1. Telefon Modeli Filtresi</label>
+                      <Select2
+                        value={giftModelFilter}
+                        onChange={(val) => setGiftModelFilter(val || '__auto__')}
+                        options={giftModelSelectOptions}
+                        placeholder="Telefon modeli seçin..."
+                        searchPlaceholder="Telefon modeli ara..."
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-purple-900 mb-1">
+                        2. Aksesuar Kategorisi <span className="font-normal text-purple-700">({filteredGiftAccessories.length} uygun ürün)</span>
+                      </label>
+                      <Select2
+                        value={giftCategoryFilter}
+                        onChange={(val) => setGiftCategoryFilter(val || 'all')}
+                        options={giftCategorySelectOptions}
+                        placeholder="Kategori seçin..."
+                        searchPlaceholder="Kategori ara..."
+                      />
+                    </div>
+                  </div>
+
                   {giftItems.map((g) => {
                     const acc = accessories.find((a) => a.id === g.accessoryId);
                     const rowCost = (Number(g.qty) || 0) * (Number(acc?.purchasePrice) || 0);
@@ -1624,8 +1720,8 @@
                           <Select2
                             value={g.accessoryId}
                             onChange={(val) => setGiftItems((prev) => prev.map((x) => (x.uid === g.uid ? { ...x, accessoryId: val } : x)))}
-                            options={accessorySelectOptions}
-                            placeholder="Hediye aksesuar seçin..."
+                            options={getGiftAccessoryOptionsForRow(g.accessoryId)}
+                            placeholder="Filtrelenen hediye aksesuardan seçin..."
                             searchPlaceholder="Aksesuar veya cihaz modeli ara..."
                           />
                         </div>

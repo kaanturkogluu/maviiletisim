@@ -1968,6 +1968,7 @@
             onAddAccessory={handleAddAccessory}
             onEditAccessory={handleEditAccessory}
             onDeleteAccessory={handleSoftDeleteAccessory}
+            onQuickAddCustomer={handleAddCustomer}
             securityPin={securityPin}
             onSellAccessory={handleSellAccessory}
             openSellTrigger={quickAccSaleTrigger}
