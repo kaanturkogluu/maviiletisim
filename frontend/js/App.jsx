@@ -649,6 +649,73 @@
       }
     };
 
+    const handleEditAccessory = (id, updatedFields, options = {}) => {
+      const oldAcc = accessories.find((a) => a.id === id);
+      if (!oldAcc) return;
+      const qty = Number(updatedFields.stock) || 0;
+      const unitBuy = Number(updatedFields.purchasePrice) || 0;
+      const totalBuyTL = Math.round(qty * unitBuy * 100) / 100;
+      const payAccId = updatedFields.purchasePaymentAccountId || '';
+      const cust = customers.find((c) => c.id === updatedFields.purchasedFromId);
+      const nowIso = new Date().toISOString();
+
+      setAccessories((prev) => prev.map((a) => (a.id === id ? { ...a, ...updatedFields } : a)));
+
+      if (options.applyFinance && totalBuyTL > 0) {
+        if (payAccId === 'borc' && updatedFields.purchasedFromId) {
+          setCustomers((prev) =>
+            prev.map((c) =>
+              c.id === updatedFields.purchasedFromId
+                ? { ...c, debtToCustomerTL: (Number(c.debtToCustomerTL) || 0) + totalBuyTL }
+                : c
+            )
+          );
+          setDebtPayments((prev) => [
+            {
+              id: 'dp-acc-edit-' + Date.now(),
+              date: nowIso,
+              customerId: updatedFields.purchasedFromId,
+              accountId: 'manual_debt',
+              amountTL: -totalBuyTL,
+              note: `Aksesuar Düzenleme / Alım: ${updatedFields.name} (×${qty} adet)`,
+            },
+            ...prev,
+          ]);
+        } else if (payAccId && payAccId !== 'mevcut_stok' && payAccId !== 'borc') {
+          setAccounts((prev) =>
+            prev.map((a) =>
+              a.id === payAccId
+                ? {
+                    ...a,
+                    balance: Math.round((Number(a.balance || 0) - totalBuyTL) * 100) / 100,
+                    monthOut: Math.round((Number(a.monthOut || 0) + totalBuyTL) * 100) / 100,
+                  }
+                : a
+            )
+          );
+          setExpenses((prev) => [
+            {
+              id: 'exp-acc-edit-' + Date.now(),
+              date: nowIso,
+              expenseType: 'Aksesuar Alımı',
+              accountId: payAccId,
+              amountTL: totalBuyTL,
+              note: `${cust ? `${cust.name} — ` : ''}${updatedFields.name} (×${qty} adet)`,
+            },
+            ...prev,
+          ]);
+        }
+      }
+
+      addLog(
+        'Aksesuarlar',
+        'Aksesuar Güncellendi',
+        `${updatedFields.name} (${qty} adet)${cust ? ` | Tedarikçi: ${cust.name}` : ''}${options.applyFinance ? ' | Kasa/Cari yansıtıldı' : ''}`,
+        { type: 'update' }
+      );
+      showToast(`${updatedFields.name} güncellendi.`);
+    };
+
     const handleAddCustomer = (cData) => {
       const created = { id: 'c-' + Date.now(), ...cData };
       setCustomers((prev) => [created, ...prev]);
@@ -1746,6 +1813,7 @@
             initialFilter={pageFilter}
             onUpdateStock={handleUpdateAccessoryStock}
             onAddAccessory={handleAddAccessory}
+            onEditAccessory={handleEditAccessory}
             onSellAccessory={handleSellAccessory}
             openSellTrigger={quickAccSaleTrigger}
             onConsumeTrigger={() => setQuickAccSaleTrigger(0)}

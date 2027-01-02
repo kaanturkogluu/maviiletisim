@@ -3,7 +3,7 @@
   const { formatTRY } = window.App.Utils;
   const { Icon, Spinner, Modal, ScanButton, Select2 } = window.App.Components;
 
-  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
+  function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const activeAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt), [accounts]);
     const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type === 'banka'), [activeAccounts]);
@@ -103,6 +103,8 @@
     });
 
     const [addOpen, setAddOpen] = useState(false);
+    const [editingAccessory, setEditingAccessory] = useState(null);
+    const [applyFinanceOnEdit, setApplyFinanceOnEdit] = useState(false);
     const [form, setForm] = useState({
       devicePlatform: 'iPhone',
       deviceBrand: 'Apple',
@@ -174,6 +176,8 @@
     };
 
     const openAddForDevice = (platform = 'iPhone', brand = 'Apple', model = '') => {
+      setEditingAccessory(null);
+      setApplyFinanceOnEdit(false);
       setForm({
         devicePlatform: platform,
         deviceBrand: platform === 'Evrensel' ? 'Evrensel' : brand,
@@ -187,6 +191,26 @@
         salePrice: 0,
         purchasedFromId: customers[0]?.id || '',
         purchasePaymentAccountId: activeAccounts[0]?.id || 'acc-merkez',
+      });
+      setAddOpen(true);
+    };
+
+    const openEditModal = (a) => {
+      setEditingAccessory(a);
+      setApplyFinanceOnEdit(false);
+      setForm({
+        devicePlatform: a.devicePlatform || 'Evrensel',
+        deviceBrand: a.deviceBrand || 'Evrensel',
+        deviceModel: a.deviceModel || 'Tüm Cihazlar',
+        barcode: a.barcode || '',
+        name: a.name || '',
+        category: a.category || 'Diğer',
+        stock: Number(a.stock) || 0,
+        minStock: Number(a.minStock) || 5,
+        purchasePrice: Number(a.purchasePrice) || 0,
+        salePrice: Number(a.salePrice) || 0,
+        purchasedFromId: a.purchasedFromId || '',
+        purchasePaymentAccountId: a.purchasePaymentAccountId || 'mevcut_stok',
       });
       setAddOpen(true);
     };
@@ -230,10 +254,57 @@
 
       const payLabel =
         payAccId === 'borc'
-          ? `Müşteriye Borç Yazılacak (${supplierCust?.name || '-'})`
+          ? `Müşteriye Borç (${supplierCust?.name || '-'})`
           : payAccId === 'mevcut_stok'
-          ? 'Açılış / Mevcut Stok (Kasa/Cari Etkilenmez)'
+          ? 'Direkt Stok / Mevcut Stok (Kasa & Cari Etkilenmez)'
           : `↓ ${activeAccounts.find((a) => a.id === payAccId)?.name || 'Hesap'} (Hesaptan Çıkış)`;
+
+      if (editingAccessory) {
+        if (window.App.confirm) {
+          const ok = await window.App.confirm({
+            title: 'Aksesuar Güncellemesini Onayla',
+            message: applyFinanceOnEdit && payAccId !== 'mevcut_stok' && totalPurchaseTL > 0
+              ? (payAccId === 'borc'
+                ? `Aksesuar bilgileri güncellenecek ve ${supplierCust?.name || 'müşteri'} carisine ${formatTRY(totalPurchaseTL)} borç yazılacak.`
+                : `Aksesuar bilgileri güncellenecek ve seçili hesaptan ${formatTRY(totalPurchaseTL)} düşülecek.`)
+              : 'Aksesuar bilgileri güncellenecek (kasa/cari bakiyesi değişmez).',
+            confirmText: 'Güncelle',
+            tone: payAccId === 'borc' && applyFinanceOnEdit ? 'amber' : 'brand',
+            details: [
+              { label: 'Ürün', value: form.name.trim() },
+              { label: 'Uyumlu Cihaz', value: `${brand} ${model}` },
+              { label: 'Kimden Alındı', value: supplierCust ? `${supplierCust.name} (${supplierCust.phone})` : 'Belirtilmedi' },
+              { label: 'Stok / Alış / Satış', value: `${qty} adet • ${formatTRY(unitPurchase)} / ${formatTRY(form.salePrice)}` },
+              { label: 'Ödeme / Kaynak', value: payLabel },
+            ],
+          });
+          if (!ok) return;
+        }
+        if (onEditAccessory) {
+          onEditAccessory(
+            editingAccessory.id,
+            {
+              devicePlatform: plat,
+              deviceBrand: brand,
+              deviceModel: model,
+              barcode: form.barcode.trim() || editingAccessory.barcode,
+              name: form.name.trim(),
+              category: form.category,
+              stock: qty,
+              minStock: Number(form.minStock) || 5,
+              purchasePrice: unitPurchase,
+              salePrice: Number(form.salePrice) || 0,
+              purchasedFromId: form.purchasedFromId || '',
+              purchasePaymentAccountId: payAccId,
+            },
+            { applyFinance: applyFinanceOnEdit }
+          );
+        }
+        setOpenGroups((prev) => ({ ...prev, [groupKey]: true }));
+        setEditingAccessory(null);
+        setAddOpen(false);
+        return;
+      }
 
       if (window.App.confirm) {
         const ok = await window.App.confirm({
@@ -476,12 +547,19 @@
                                     {a.name}
                                     {isLow && <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Kritik</span>}
                                   </div>
-                                  {a.purchasedFromId && getCustomerName(a.purchasedFromId) && (
+                                  {a.purchasedFromId && getCustomerName(a.purchasedFromId) ? (
                                     <div className="text-[11px] font-normal text-slate-500 mt-0.5">
                                       Alındığı: <span className="font-semibold text-slate-700">{getCustomerName(a.purchasedFromId)}</span>
                                       {a.purchasePaymentAccountId === 'borc' && (
                                         <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">Borç</span>
                                       )}
+                                      {a.purchasePaymentAccountId === 'mevcut_stok' && (
+                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">Direkt Stok</span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <div className="text-[11px] font-normal text-slate-400 mt-0.5">
+                                      {a.purchasePaymentAccountId === 'mevcut_stok' ? 'Direkt Stok (Kasasız)' : 'Tedarikçi belirtilmedi'}
                                     </div>
                                   )}
                                 </td>
@@ -495,8 +573,16 @@
                                 </td>
                                 <td className="px-4 py-3 text-right text-slate-600">{formatTRY(a.purchasePrice)}</td>
                                 <td className="px-4 py-3 text-right font-semibold text-brand-700">{formatTRY(a.salePrice)}</td>
-                                <td className="px-5 py-3 text-right whitespace-nowrap">
-                                  <span className="font-bold text-slate-900 mr-2.5">{formatTRY(a.stock * a.salePrice)}</span>
+                                <td className="px-5 py-3 text-right whitespace-nowrap space-x-1.5">
+                                  <span className="font-bold text-slate-900 mr-1.5">{formatTRY(a.stock * a.salePrice)}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditModal(a)}
+                                    className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
+                                    title="Aksesuarı ve tedarikçiyi düzenle"
+                                  >
+                                    Düzenle
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={a.stock <= 0}
@@ -532,6 +618,13 @@
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(a)}
+                                className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 text-slate-700"
+                              >
+                                Düzenle
+                              </button>
                               <button onClick={() => onUpdateStock(a.id, -1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">-</button>
                               <span className={`w-7 text-center text-sm font-bold ${isLow ? 'text-rose-600' : 'text-slate-900'}`}>{a.stock}</span>
                               <button onClick={() => onUpdateStock(a.id, 1)} className="w-7 h-7 rounded-lg border border-slate-200 font-bold">+</button>
@@ -564,12 +657,12 @@
           </div>
         </div>
 
-        {/* ADD ACCESSORY MODAL (WITH DEVICE SELECTION FROM VERİ MERKEZİ) */}
+        {/* ADD / EDIT ACCESSORY MODAL */}
         <Modal
           open={addOpen}
-          onClose={() => setAddOpen(false)}
-          title="Yeni Aksesuar Ekle"
-          subtitle="Aksesuarın uyumlu olduğu cihazı Veri Merkezi üzerinden seçin"
+          onClose={() => { setAddOpen(false); setEditingAccessory(null); }}
+          title={editingAccessory ? 'Aksesuarı Düzenle' : 'Yeni Aksesuar Ekle'}
+          subtitle={editingAccessory ? `${editingAccessory.name} — Tedarikçi, fiyat ve stok bilgilerini güncelleyin` : 'Uyumlu cihazı, tedarikçiyi ve ödeme/stok giriş yöntemini seçin'}
         >
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* UYUMLU CİHAZ SEÇİMİ */}
@@ -703,7 +796,7 @@
                 : 'bg-rose-50/60 border-rose-200'
             }`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold uppercase text-slate-800">Tedarikçi / Müşteri & Ödeme Seçeneği</div>
+                <div className="text-xs font-bold uppercase text-slate-800">Stok Giriş Tipi, Müşteri & Ödeme</div>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
                   form.purchasePaymentAccountId === 'borc'
                     ? 'bg-amber-100 text-amber-900 border-amber-300'
@@ -714,46 +807,112 @@
                   {form.purchasePaymentAccountId === 'borc'
                     ? 'CARİYE BORÇ YAZILIR'
                     : form.purchasePaymentAccountId === 'mevcut_stok'
-                    ? 'AÇILIŞ STOĞU'
+                    ? 'DİREKT STOK (KASASIZ)'
                     : '↓ PARA ÇIKIŞI (-)'}
                 </span>
+              </div>
+
+              {/* 3 Hızlı Giriş Tipi Butonu */}
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstAcc = activeAccounts[0]?.id || 'acc-merkez';
+                    setForm({ ...form, purchasePaymentAccountId: form.purchasePaymentAccountId !== 'borc' && form.purchasePaymentAccountId !== 'mevcut_stok' ? form.purchasePaymentAccountId : firstAcc });
+                  }}
+                  className={`py-2 px-2 text-xs font-bold rounded-xl border transition ${
+                    form.purchasePaymentAccountId !== 'borc' && form.purchasePaymentAccountId !== 'mevcut_stok'
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  ↓ Hesaptan Öde
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, purchasePaymentAccountId: 'borc' })}
+                  className={`py-2 px-2 text-xs font-bold rounded-xl border transition ${
+                    form.purchasePaymentAccountId === 'borc'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  Cariye Borç Yaz
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, purchasePaymentAccountId: 'mevcut_stok' })}
+                  className={`py-2 px-2 text-xs font-bold rounded-xl border transition ${
+                    form.purchasePaymentAccountId === 'mevcut_stok'
+                      ? 'bg-slate-800 text-white border-slate-800'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  Direkt Stok (Kasasız)
+                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Kimden Alındı (Müşteri / Toptancı) {form.purchasePaymentAccountId === 'borc' ? '*' : ''}
+                    Kimden Alındı (Müşteri / Toptancı) {form.purchasePaymentAccountId === 'borc' ? '*' : '(Opsiyonel)'}
                   </label>
                   <Select2
                     required={form.purchasePaymentAccountId === 'borc'}
                     value={form.purchasedFromId}
                     onChange={(val) => setForm({ ...form, purchasedFromId: val })}
-                    options={customers.map((c) => ({
-                      value: c.id,
-                      label: `${c.name} (${c.phone})`,
-                      searchKey: `${c.name} ${c.phone} ${c.type || ''}`,
-                    }))}
+                    options={[
+                      ...(form.purchasePaymentAccountId !== 'borc' ? [{ value: '', label: 'Seçilmedi / Belirtilmedi', searchKey: 'secilmedi bos' }] : []),
+                      ...customers.map((c) => ({
+                        value: c.id,
+                        label: `${c.name} (${c.phone})`,
+                        searchKey: `${c.name} ${c.phone} ${c.type || ''}`,
+                      })),
+                    ]}
                     placeholder="Müşteri / Toptancı seçin..."
                     searchPlaceholder="Müşteri veya telefon ara..."
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Ödeme Hangi Hesaptan Çıkacak? *</label>
-                  <select
-                    value={form.purchasePaymentAccountId}
-                    onChange={(e) => setForm({ ...form, purchasePaymentAccountId: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white font-semibold"
-                  >
-                    {activeAccounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        ↓ {a.name} ({formatTRY(a.balance)})
-                      </option>
-                    ))}
-                    <option value="borc">Borç / Sonradan Ödenecek (Müşteriye Borç Yaz)</option>
-                    <option value="mevcut_stok">Açılış / Zaten Stokta (Kasa & Cari Etkilenmez)</option>
-                  </select>
-                </div>
+                {form.purchasePaymentAccountId !== 'borc' && form.purchasePaymentAccountId !== 'mevcut_stok' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ödeme Hangi Hesaptan Çıkacak? *</label>
+                    <select
+                      value={form.purchasePaymentAccountId}
+                      onChange={(e) => setForm({ ...form, purchasePaymentAccountId: e.target.value })}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white font-semibold"
+                    >
+                      {activeAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          ↓ {a.name} ({formatTRY(a.balance)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="flex items-end">
+                    <div className="w-full px-3 py-2 rounded-xl bg-white/80 border border-slate-200 text-xs text-slate-600">
+                      {form.purchasePaymentAccountId === 'borc'
+                        ? 'Kasa veya karttan para çıkmaz; seçilen müşteriye borç olarak kaydedilir.'
+                        : 'Elinizde zaten bulunan mevcut stok için kullanın. Kasa ve cari bakiye etkilenmez.'}
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {editingAccessory && form.purchasePaymentAccountId !== 'mevcut_stok' && (
+                <label className="flex items-start gap-2 pt-2 border-t border-black/10 cursor-pointer text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={applyFinanceOnEdit}
+                    onChange={(e) => setApplyFinanceOnEdit(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  />
+                  <span>
+                    <strong>Kasa / Cari bakiyesine de yansıt</strong>{' '}
+                    <span className="text-slate-500">(İşaretsiz bırakırsanız sadece aksesuar ve tedarikçi bilgisi güncellenir, mükerrer borç/kasa çıkışı oluşmaz.)</span>
+                  </span>
+                </label>
+              )}
 
               {(() => {
                 const totalBuy = (Number(form.stock) || 0) * (Number(form.purchasePrice) || 0);
@@ -786,8 +945,10 @@
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200">Vazgeç</button>
-              <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700">Aksesuarı Kaydet</button>
+              <button type="button" onClick={() => { setAddOpen(false); setEditingAccessory(null); }} className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200">Vazgeç</button>
+              <button type="submit" className="px-5 py-2 text-xs font-bold rounded-xl bg-brand-600 text-white hover:bg-brand-700">
+                {editingAccessory ? 'Değişiklikleri Kaydet' : 'Aksesuarı Kaydet'}
+              </button>
             </div>
           </form>
         </Modal>
