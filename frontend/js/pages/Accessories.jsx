@@ -6,7 +6,7 @@
   function AccessoriesPage({ accessories, accessorySales = [], customers = [], accounts = [], catalog, initialFilter, onUpdateStock, onAddAccessory, onEditAccessory, onDeleteAccessory, securityPin = '1234', onSellAccessory, openSellTrigger = 0, onConsumeTrigger }) {
     const accCategories = catalog?.accessoryCategories || ['Kılıf', 'Ekran Koruyucu', 'Kamera Lens', 'Şarj Aleti', 'Kablo', 'Kulaklık', 'Powerbank', 'Diğer'];
     const activeAccounts = useMemo(() => accounts.filter((a) => !a.deletedAt), [accounts]);
-    const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type === 'banka'), [activeAccounts]);
+    const bankAccounts = useMemo(() => activeAccounts.filter((a) => a.type !== 'merkez_kasa'), [activeAccounts]);
     const customerMap = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
     const getCustomerName = (id) => (customerMap.get(id)?.name || '');
     const [search, setSearch] = useState('');
@@ -1202,7 +1202,11 @@
                     required
                     value={sellForm.accountId}
                     onChange={(val) => setSellForm({ ...sellForm, accountId: val })}
-                    options={bankAccounts.map((a) => ({ value: a.id, label: `↑ ${a.name} (${a.cardNumber})`, searchKey: `${a.name} ${a.bankName}` }))}
+                    options={bankAccounts.map((a) => ({
+                      value: a.id,
+                      label: `↑ ${a.name} (${a.type === 'kredi_karti' ? 'Kredi Kartı • ' : ''}${a.cardNumber})`,
+                      searchKey: `${a.name} ${a.bankName} ${a.type === 'kredi_karti' ? 'kredi karti' : 'banka pos'}`,
+                    }))}
                     placeholder="Paranın gireceği Banka / POS..."
                     searchPlaceholder="Banka ara..."
                   />

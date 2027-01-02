@@ -60,7 +60,7 @@
     const [foundLastSale, setFoundLastSale] = useState(null);
 
     const activeCards = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type !== 'merkez_kasa'), [accounts]);
-    const activeBankPosCards = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type === 'banka'), [accounts]);
+    const activeBankPosCards = useMemo(() => accounts.filter((a) => !a.deletedAt && a.type !== 'merkez_kasa'), [accounts]);
     const inStockDevices = useMemo(() => devices.filter((d) => d.status === 'Stokta'), [devices]);
 
     // Core form + dynamic multi-part settlement lines
